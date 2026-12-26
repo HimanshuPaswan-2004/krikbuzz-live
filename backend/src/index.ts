@@ -65,7 +65,7 @@ export async function startServer(options?: {
 
         // 2) Fire-and-forget AI commentary (M6a: NEVER blocks live feed)
         void generateBallCommentary(ball)
-          .then(async ({ commentary, source }) => {
+          .then(async ({ commentary, source, meta }) => {
             if (closing) return;
             if (source === 'llm') metrics.commentaryLlm += 1;
             else metrics.commentaryFallback += 1;
@@ -77,6 +77,7 @@ export async function startServer(options?: {
               seq: ball.seq,
               commentary,
               source,
+              meta,
             });
           })
           .catch((err) => {

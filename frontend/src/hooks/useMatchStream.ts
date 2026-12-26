@@ -14,7 +14,16 @@ import type {
   WsServerMessage,
 } from '../types';
 
-export type ConnectionState = 'connecting' | 'live' | 'replaying' | 'disconnected' | 'offline';
+export type ConnectionState = 'live' | 'syncing' | 'reconnecting' | 'offline';
+
+const RECONNECT_BASE_MS = 600;
+const RECONNECT_MAX_MS = 15_000;
+
+function computeBackoffWithJitter(attempt: number): number {
+  const exp = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** Math.min(attempt, 6));
+  const jitter = 0.7 + Math.random() * 0.6; // [0.7x .. 1.3x] avoids thundering herd
+  return Math.round(exp * jitter);
+}
 
 export function useMatchStream(matchId: string, user: User | null, soundEnabled: boolean) {
   const [detail, setDetail] = useState<MatchDetailPayload | null>(null);
@@ -23,7 +32,8 @@ export function useMatchStream(matchId: string, user: User | null, soundEnabled:
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [myPredictions, setMyPredictions] = useState<PredictionRecord[]>([]);
   const [summaries, setSummaries] = useState<InningsSummaryRecord[]>([]);
-  const [connection, setConnection] = useState<ConnectionState>('connecting');
+  const [connection, setConnection] = useState<ConnectionState>('syncing');
+  const [reconnectAttempt, setReconnectAttempt] = useState<number>(0);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [instanceId, setInstanceId] = useState<string>('');
   const [lastSeq, setLastSeq] = useState<number>(0);
@@ -38,7 +48,10 @@ export function useMatchStream(matchId: string, user: User | null, soundEnabled:
   const lastSeqRef = useRef<number>(0);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
+  const pingIntervalRef = useRef<number | null>(null);
+  const retryAttemptRef = useRef<number>(0);
   const manualDropRef = useRef<boolean>(false);
+  const mountedRef = useRef<boolean>(true);
   const replayedBufferRef = useRef<number[]>([]);
   const soundRef = useRef(soundEnabled);
   soundRef.current = soundEnabled;
@@ -124,30 +137,56 @@ export function useMatchStream(matchId: string, user: User | null, soundEnabled:
     void refreshSideData();
   }, [refreshDetail, refreshSideData]);
 
-  // WebSocket connect + auto-reconnect with ?since=<lastSeq>
+  const cleanupSocket = useCallback(() => {
+    if (pingIntervalRef.current) {
+      window.clearInterval(pingIntervalRef.current);
+      pingIntervalRef.current = null;
+    }
+    const old = wsRef.current;
+    if (old) {
+      old.onopen = null;
+      old.onmessage = null;
+      old.onerror = null;
+      old.onclose = null;
+      wsRef.current = null;
+      if (old.readyState === WebSocket.OPEN || old.readyState === WebSocket.CONNECTING) {
+        old.close();
+      }
+    }
+  }, []);
+
+  // WebSocket connect + exponential-backoff reconnect with jitter & ?since=<lastSeq>
   const connectWs = useCallback(() => {
-    if (manualDropRef.current) return;
+    if (manualDropRef.current || !mountedRef.current) return;
     if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) {
       return;
     }
+    if (reconnectTimerRef.current) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
 
+    cleanupSocket();
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const sinceParam = lastSeqRef.current > 0 ? `&since=${lastSeqRef.current}` : '';
     const url = `${proto}//${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}${sinceParam}`;
     const ws = new WebSocket(url);
     wsRef.current = ws;
     replayedBufferRef.current = [];
-    setConnection(lastSeqRef.current > 0 ? 'replaying' : 'connecting');
+    setConnection(navigator.onLine ? 'syncing' : 'offline');
 
-    const pingInterval = window.setInterval(() => {
+    pingIntervalRef.current = window.setInterval(() => {
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
       }
     }, 8000);
 
     ws.onopen = () => {
+      if (!mountedRef.current) return;
+      retryAttemptRef.current = 0;
+      setReconnectAttempt(0);
       setIsOfflineSnapshot(false);
-      setConnection('live');
+      // Wait for snapshot before switching to LIVE if replaying missed events
       ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
     };
 
@@ -167,7 +206,9 @@ export function useMatchStream(matchId: string, user: User | null, soundEnabled:
       if (msg.type === 'snapshot') {
         setInstanceId(msg.instanceId);
         if (msg.replayedCount && msg.replayedCount > 0) {
-          setConnection('replaying');
+          setConnection('syncing');
+        } else {
+          setConnection('live');
         }
         setDetail((prev) => {
           if (!prev) return prev;
@@ -251,7 +292,14 @@ export function useMatchStream(matchId: string, user: User | null, soundEnabled:
       if (msg.type === 'commentary') {
         setBalls((prev) =>
           prev.map((b) =>
-            b.seq === msg.seq ? { ...b, commentary: msg.commentary, commentarySource: msg.source } : b,
+            b.seq === msg.seq
+              ? {
+                  ...b,
+                  commentary: msg.commentary,
+                  commentarySource: msg.source,
+                  commentaryMeta: msg.meta,
+                }
+              : b,
           ),
         );
         return;
@@ -298,43 +346,61 @@ export function useMatchStream(matchId: string, user: User | null, soundEnabled:
     };
 
     ws.onclose = () => {
-      window.clearInterval(pingInterval);
-      wsRef.current = null;
+      if (pingIntervalRef.current) {
+        window.clearInterval(pingIntervalRef.current);
+        pingIntervalRef.current = null;
+      }
+      if (wsRef.current === ws) wsRef.current = null;
+      if (!mountedRef.current) return;
       if (manualDropRef.current) {
-        setConnection('disconnected');
+        setConnection('reconnecting');
         return;
       }
-      setConnection(navigator.onLine ? 'disconnected' : 'offline');
+      if (!navigator.onLine) {
+        setConnection('offline');
+        return;
+      }
+      retryAttemptRef.current += 1;
+      setReconnectAttempt(retryAttemptRef.current);
+      setConnection('reconnecting');
+      const delay = computeBackoffWithJitter(retryAttemptRef.current - 1);
       if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = window.setTimeout(() => {
         connectWs();
-      }, 1500);
+      }, delay);
     };
 
     ws.onerror = () => {
       ws.close();
     };
-  }, [matchId, pushToast, refreshDetail, refreshMyPredictions]);
+  }, [cleanupSocket, matchId, pushToast, refreshDetail, refreshMyPredictions]);
 
   useEffect(() => {
+    mountedRef.current = true;
     connectWs();
     const onOnline = () => {
       if (!manualDropRef.current) {
+        retryAttemptRef.current = 0;
+        setReconnectAttempt(0);
         connectWs();
         void refreshDetail();
       }
     };
-    const onOffline = () => setConnection('offline');
+    const onOffline = () => {
+      setConnection('offline');
+      cleanupSocket();
+    };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
 
     return () => {
+      mountedRef.current = false;
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
-      wsRef.current?.close();
+      cleanupSocket();
     };
-  }, [connectWs, refreshDetail]);
+  }, [cleanupSocket, connectWs, refreshDetail]);
 
   /**
    * Signature demo feature: lets judges simulate a real 8-second network drop
@@ -345,8 +411,8 @@ export function useMatchStream(matchId: string, user: User | null, soundEnabled:
       if (manualDropRef.current) return;
       manualDropRef.current = true;
       setDropCountdown(seconds);
-      wsRef.current?.close();
-      setConnection('disconnected');
+      cleanupSocket();
+      setConnection('reconnecting');
       pushToast({
         kind: 'info',
         title: `Simulating ${seconds}s network drop…`,
@@ -399,6 +465,7 @@ export function useMatchStream(matchId: string, user: User | null, soundEnabled:
     setMyPredictions,
     summaries,
     connection,
+    reconnectAttempt,
     latencyMs,
     instanceId,
     lastSeq,

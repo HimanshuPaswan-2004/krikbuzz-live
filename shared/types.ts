@@ -79,7 +79,16 @@ export interface BallEvent {
   bowlingTeam: string;
   commentary: string | null;
   commentarySource: 'llm' | 'grounded-engine' | 'pending';
+  commentaryMeta?: CommentaryMeta;
   createdAt: string;
+}
+
+export interface CommentaryMeta {
+  provider: string;
+  model: string;
+  status: 'generated' | 'fallback' | 'guardrail_fallback';
+  ballSeq: number;
+  usedFallback: boolean;
 }
 
 export interface BatterStats {
@@ -275,6 +284,8 @@ export type WsServerMessage =
       type: 'snapshot';
       match: MatchSummary;
       replayedCount?: number;
+      replayMode?: 'ring' | 'db' | 'none';
+      resynced?: boolean;
       lastSeq: number;
       instanceId: string;
       serverTime: number;
@@ -295,6 +306,7 @@ export type WsServerMessage =
       seq: number;
       commentary: string;
       source: 'llm' | 'grounded-engine';
+      meta?: CommentaryMeta;
     }
   | {
       type: 'chat';

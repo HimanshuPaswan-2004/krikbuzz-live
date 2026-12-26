@@ -1,0 +1,65 @@
+{
+  "environment": "LOCAL",
+  "startedAt": "2026-12-26T13:35:18.982Z",
+  "finishedAt": "2026-12-26T13:35:33.719Z",
+  "target": "ws://127.0.0.1:3000/ws?matchId=demo",
+  "healthCheck": "HTTP 200 (ok)",
+  "config": {
+    "baseUrl": "http://127.0.0.1:3000",
+    "wsUrl": "ws://127.0.0.1:3000/ws?matchId=demo",
+    "clients": 50,
+    "durationSec": 14,
+    "reconnectPct": 20,
+    "mode": "churn"
+  },
+  "methodology": {
+    "localElapsedTiming": "performance.now() monotonic high-resolution clock",
+    "crossMachineCaveat": "Clock delta is valid only because client & server share localhost clock.",
+    "serverFanoutSource": "Not queried (set ADMIN_TOKEN env var to include)"
+  },
+  "summary": {
+    "connectionSuccessRatePct": 100,
+    "connectedClients": 50,
+    "targetClients": 50,
+    "unexpectedDisconnects": 0,
+    "reconnectAttempted": 10,
+    "reconnectSucceeded": 10,
+    "reconnectSuccessRatePct": 100,
+    "totalBallsReceived": 300,
+    "sequenceGaps": 0,
+    "duplicateEvents": 0,
+    "totalErrors": 0,
+    "errorRatePct": 0,
+    "serverFanoutMs": null
+  },
+  "latenciesMs": {
+    "connectionEstablish": {
+      "samples": 50,
+      "p50": 19.26,
+      "p95": 20.53,
+      "p99": 20.73,
+      "max": 20.73
+    },
+    "wsPingPongRtt": {
+      "samples": 60,
+      "p50": 3.15,
+      "p95": 6.78,
+      "p99": 8.03,
+      "max": 8.03
+    },
+    "ballFanoutSpread": {
+      "samples": 290,
+      "p50": 1.45,
+      "p95": 3.12,
+      "p99": 3.41,
+      "max": 3.5
+    },
+    "sameHostClockDelta": {
+      "samples": 296,
+      "p50": 5,
+      "p95": 7,
+      "p99": 7,
+      "max": 7
+    }
+  }
+}

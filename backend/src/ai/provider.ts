@@ -8,7 +8,26 @@ export interface LlmOptions {
   timeoutMs?: number;
 }
 
+export type LlmOverrideFn = (opts: LlmOptions) => Promise<string | null>;
+
+let testOverride: LlmOverrideFn | null = null;
 let lastWarnAt = 0;
+
+/**
+ * Allows automated tests (e.g., Task 4 AI judgment suite) to deterministically
+ * simulate HTTP 429, timeouts, invalid output, or provider outages without
+ * mutating environment variables or touching production credentials.
+ */
+export function setLlmOverrideForTests(fn: LlmOverrideFn | null): void {
+  testOverride = fn;
+}
+
+export function getActiveLlmModel(): string {
+  if (config.aiProvider === 'gemini') return config.geminiModel;
+  if (config.aiProvider === 'groq') return config.groqModel;
+  if (config.aiProvider === 'openrouter') return config.openrouterModel;
+  return 'deterministic-fallback';
+}
 
 function warnOnce(tag: string, message: string): void {
   const now = Date.now();
@@ -19,6 +38,9 @@ function warnOnce(tag: string, message: string): void {
 }
 
 export async function callLlm(opts: LlmOptions): Promise<string | null> {
+  if (testOverride) {
+    return testOverride(opts);
+  }
   if (config.aiProvider === 'none') return null;
 
   const controller = new AbortController();
@@ -92,7 +114,9 @@ export async function callLlm(opts: LlmOptions): Promise<string | null> {
     }
 
     return null;
-  } catch {
+  } catch (err) {
+    const isAbort = (err as Error)?.name === 'AbortError';
+    warnOnce(config.aiProvider, isAbort ? 'Request timed out' : 'Provider unreachable');
     return null;
   } finally {
     clearTimeout(timeout);

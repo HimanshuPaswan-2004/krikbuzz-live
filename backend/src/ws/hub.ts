@@ -177,27 +177,42 @@ export class MatchWsHub {
       }
 
       // Replay missed balls: serve from RAM ring buffer when covered (zero DB thundering-herd!),
-      // else fall back to PostgreSQL/SQLite for older cursors.
+      // else fall back to PostgreSQL/SQLite for older cursors (ring buffer overflow recovery).
       let missed: BallEvent[] = [];
+      let replayMode: 'ring' | 'db' | 'none' = 'none';
+      let resynced = false;
+
       if (sinceSeq !== null) {
-        const oldestInRing = cache.ring[0]?.seq;
-        const canServeFromRam =
-          sinceSeq >= cache.lastSeq ||
-          (oldestInRing !== undefined && sinceSeq >= oldestInRing - 1);
-        if (canServeFromRam) {
-          missed = cache.ring.filter((b) => b.seq > sinceSeq);
-          metrics.replaysFromRam += 1;
+        if (sinceSeq > cache.lastSeq) {
+          // Client cursor is ahead of server (e.g. restored/reset DB): safely resync to latest snapshot
+          client.lastSentSeq = cache.lastSeq;
+          resynced = true;
+          replayMode = 'db';
         } else {
-          missed = await this.db.getBallsSince(matchId, sinceSeq);
-          metrics.replaysFromDb += 1;
+          const oldestInRing = cache.ring[0]?.seq;
+          const canServeFromRam =
+            sinceSeq >= cache.lastSeq ||
+            (oldestInRing !== undefined && sinceSeq >= oldestInRing - 1);
+          if (canServeFromRam) {
+            missed = cache.ring.filter((b) => b.seq > sinceSeq);
+            replayMode = 'ring';
+            metrics.replaysFromRam += 1;
+          } else {
+            missed = await this.db.getBallsSince(matchId, sinceSeq);
+            replayMode = 'db';
+            resynced = true;
+            metrics.replaysFromDb += 1;
+          }
+          metrics.replayedBallsTotal += missed.length;
         }
-        metrics.replayedBallsTotal += missed.length;
       }
 
       this.sendRaw(ws, {
         type: 'snapshot',
         match: cache.match,
         replayedCount: missed.length,
+        replayMode,
+        resynced,
         lastSeq: cache.lastSeq,
         instanceId: this.instanceId,
         serverTime: Date.now(),

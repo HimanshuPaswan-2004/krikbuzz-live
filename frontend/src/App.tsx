@@ -163,7 +163,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-dvh pb-20 lg:pb-8">
+    <div className="min-h-dvh overflow-x-hidden pb-20 lg:pb-8">
       <Navbar
         page={page}
         onNavigate={(next) => {
@@ -171,6 +171,7 @@ export default function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         connection={stream.connection}
+        reconnectAttempt={stream.reconnectAttempt}
         latencyMs={stream.latencyMs}
         dropCountdown={stream.dropCountdown}
         soundEnabled={soundEnabled}

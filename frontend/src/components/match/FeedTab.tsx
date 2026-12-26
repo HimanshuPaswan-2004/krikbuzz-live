@@ -225,11 +225,21 @@ export function FeedTab({ detail, balls, summaries, highlightedSeq, onClearHighl
                         {b.bowler} <span className="font-normal text-slate-500">to</span> {b.batter}
                       </span>
                       <div className="flex items-center gap-1.5">
-                        {b.commentarySource === 'llm' && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-purple-100 px-1.5 py-0.5 text-[9px] font-bold text-purple-700">
+                        {b.commentarySource === 'llm' ? (
+                          <span
+                            title={`AI generated commentary (${b.commentaryMeta?.model || 'LLM'})`}
+                            className="inline-flex items-center gap-0.5 rounded-full bg-purple-100 px-1.5 py-0.5 text-[9px] font-bold text-purple-700"
+                          >
                             <Sparkles className="h-2.5 w-2.5" /> AI
                           </span>
-                        )}
+                        ) : b.commentarySource === 'grounded-engine' ? (
+                          <span
+                            title="Deterministic fallback commentary generated from stored ball data"
+                            className="inline-flex items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-600"
+                          >
+                            Fallback
+                          </span>
+                        ) : null}
                         <span className="font-mono-num text-[10px] text-slate-400">#{b.seq}</span>
                       </div>
                     </div>

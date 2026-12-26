@@ -12,11 +12,13 @@ import {
 } from 'lucide-react';
 import type { ConnectionState } from '../../hooks/useMatchStream';
 import type { AppPage, User } from '../../types';
+import { ConnectionStatus } from '../ui/ConnectionStatus';
 
 interface NavbarProps {
   page: AppPage;
   onNavigate: (page: AppPage) => void;
   connection: ConnectionState;
+  reconnectAttempt?: number;
   latencyMs: number | null;
   dropCountdown: number;
   soundEnabled: boolean;
@@ -44,6 +46,7 @@ export function Navbar(props: NavbarProps) {
     page,
     onNavigate,
     connection,
+    reconnectAttempt = 0,
     latencyMs,
     dropCountdown,
     soundEnabled,
@@ -57,45 +60,16 @@ export function Navbar(props: NavbarProps) {
     onOpenAuth,
   } = props;
 
-  const statusMeta: Record<ConnectionState, { text: string; cls: string; dot: string }> = {
-    live: {
-      text: latencyMs ? `LIVE · ${latencyMs}ms` : 'LIVE',
-      cls: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-      dot: 'bg-emerald-500 animate-pulse',
-    },
-    replaying: {
-      text: 'REPLAYING',
-      cls: 'border-purple-200 bg-purple-50 text-purple-700',
-      dot: 'bg-purple-500 animate-ping',
-    },
-    connecting: {
-      text: 'SYNCING',
-      cls: 'border-amber-200 bg-amber-50 text-amber-700',
-      dot: 'bg-amber-500',
-    },
-    disconnected: {
-      text: dropCountdown > 0 ? `DROP ${dropCountdown}s` : 'RECONNECTING',
-      cls: 'border-rose-200 bg-rose-50 text-rose-700',
-      dot: 'bg-rose-500',
-    },
-    offline: {
-      text: 'OFFLINE',
-      cls: 'border-amber-200 bg-amber-50 text-amber-700',
-      dot: 'bg-amber-500',
-    },
-  };
-  const status = statusMeta[connection];
-
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
-        {/* Left: mobile menu + wordmark */}
-        <div className="flex items-center gap-3">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
+        {/* Left: mobile menu + wordmark + desktop ConnectionStatus */}
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={onToggleMobileMenu}
             aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:hidden"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:hidden"
           >
             {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
@@ -103,25 +77,25 @@ export function Navbar(props: NavbarProps) {
           <button
             type="button"
             onClick={() => onNavigate('home')}
-            className="flex items-center gap-2 focus-visible:rounded-lg"
+            className="flex shrink-0 items-center gap-1.5 sm:gap-2 focus-visible:rounded-lg"
           >
             <img src="/icon.svg" alt="" className="h-7 w-7 rounded-md" />
-            <span className="text-lg font-extrabold tracking-tight text-slate-900">
+            <span className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
               Krikbuzz<span className="text-emerald-600">Live</span>
             </span>
           </button>
 
-          <span
-            role="status"
-            aria-live="polite"
-            className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase font-mono-num sm:inline-flex ${status.cls}`}
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
-            {status.text}
-          </span>
+          <div className="hidden sm:block">
+            <ConnectionStatus
+              state={connection}
+              latencyMs={latencyMs}
+              reconnectAttempt={reconnectAttempt}
+              dropCountdown={dropCountdown}
+            />
+          </div>
         </div>
 
-        {/* Center Nav matching reference */}
+        {/* Center Nav (Desktop) */}
         <nav aria-label="Primary navigation" className="hidden items-center gap-1 xl:flex">
           {NAV_ITEMS.map((item) => {
             const active = page === item.id;
@@ -159,7 +133,7 @@ export function Navbar(props: NavbarProps) {
         </nav>
 
         {/* Right actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={onSimulateDrop}
@@ -172,7 +146,7 @@ export function Navbar(props: NavbarProps) {
                 <RefreshCw className="h-3.5 w-3.5 animate-spin text-purple-600" />
                 <span className="font-mono-num">{dropCountdown}s</span>
               </>
-            ) : connection === 'disconnected' || connection === 'offline' ? (
+            ) : connection === 'reconnecting' || connection === 'offline' ? (
               <>
                 <WifiOff className="h-3.5 w-3.5 text-rose-500" />
                 <span>Dropped</span>
@@ -190,7 +164,7 @@ export function Navbar(props: NavbarProps) {
             onClick={onTogglePush}
             aria-label={pushEnabled ? 'Mute wicket alerts' : 'Enable wicket alerts'}
             title="Wicket push alerts"
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition ${
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border transition sm:h-9 sm:w-9 ${
               pushEnabled
                 ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
                 : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800'
@@ -217,7 +191,7 @@ export function Navbar(props: NavbarProps) {
             <button
               type="button"
               onClick={() => onNavigate('profile')}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 transition hover:border-emerald-300 hover:bg-emerald-50/50"
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-800 transition hover:border-emerald-300 hover:bg-emerald-50/50 sm:h-9 sm:gap-2"
             >
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-extrabold text-white">
                 {user.name.slice(0, 1).toUpperCase()}
@@ -228,12 +202,31 @@ export function Navbar(props: NavbarProps) {
             <button
               type="button"
               onClick={() => onOpenAuth('login')}
-              className="kb-btn-green rounded-lg px-4 py-2 text-xs font-bold transition"
+              className="kb-btn-green h-10 rounded-lg px-3.5 text-xs font-bold transition whitespace-nowrap sm:h-9 sm:px-4"
             >
               Sign In
             </button>
           )}
         </div>
+      </div>
+
+      {/* Dedicated compact status bar on <640px phones (fits 320px cleanly with zero crowding) */}
+      <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/90 px-3 py-1.5 sm:hidden">
+        <ConnectionStatus
+          state={connection}
+          latencyMs={latencyMs}
+          reconnectAttempt={reconnectAttempt}
+          dropCountdown={dropCountdown}
+          compact
+        />
+        <button
+          type="button"
+          onClick={onSimulateDrop}
+          disabled={dropCountdown > 0}
+          className="text-[11px] font-semibold text-emerald-700 disabled:text-slate-400"
+        >
+          {dropCountdown > 0 ? `Reconnecting in ${dropCountdown}s` : 'Test Replay'}
+        </button>
       </div>
     </header>
   );

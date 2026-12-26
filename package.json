@@ -14,6 +14,8 @@
     "test": "node --import tsx --test backend/tests/engine.test.ts backend/tests/guardrails.test.ts backend/tests/contract.test.ts backend/tests/reliability.test.ts",
     "test:unit": "node --import tsx --test backend/tests/engine.test.ts backend/tests/guardrails.test.ts",
     "test:contract": "node --import tsx --test backend/tests/contract.test.ts",
+    "test:ws-production": "node --import tsx --test backend/tests/ws-production.test.ts",
+    "test:ai-judgment": "tsx backend/src/scripts/aiJudgmentTest.ts",
     "test:load": "tsx backend/src/scripts/loadTest.ts"
   },
   "dependencies": {

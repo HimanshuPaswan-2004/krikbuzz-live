@@ -1,7 +1,8 @@
-import type { BallEvent, ShotZone } from '../../../shared/types.js';
+import type { BallEvent, CommentaryMeta, ShotZone } from '../../../shared/types.js';
 import { formatOvers } from '../../../shared/types.js';
+import { config } from '../config.js';
 import { verifyNumericGrounding } from './guardrails.js';
-import { callLlm } from './provider.js';
+import { callLlm, getActiveLlmModel } from './provider.js';
 
 const ZONE_LABELS: Record<ShotZone, string> = {
   cover: 'through the covers',
@@ -68,6 +69,7 @@ function deterministicCommentary(ball: BallEvent): string {
 export async function generateBallCommentary(ball: BallEvent): Promise<{
   commentary: string;
   source: 'llm' | 'grounded-engine';
+  meta: CommentaryMeta;
 }> {
   const facts = {
     over: formatOvers(ball.legalBallsTotal),
@@ -96,9 +98,40 @@ export async function generateBallCommentary(ball: BallEvent): Promise<{
     const cleaned = llmText.replace(/\s+/g, ' ').replace(/^["']|["']$/g, '').trim();
     const check = verifyNumericGrounding(cleaned, factsText);
     if (check.ok && cleaned.length >= 12 && cleaned.length <= 220) {
-      return { commentary: cleaned, source: 'llm' };
+      return {
+        commentary: cleaned,
+        source: 'llm',
+        meta: {
+          provider: config.aiProvider,
+          model: getActiveLlmModel(),
+          status: 'generated',
+          ballSeq: ball.seq,
+          usedFallback: false,
+        },
+      };
     }
+    return {
+      commentary: deterministicCommentary(ball),
+      source: 'grounded-engine',
+      meta: {
+        provider: 'deterministic',
+        model: 'fact-engine-v1',
+        status: 'guardrail_fallback',
+        ballSeq: ball.seq,
+        usedFallback: true,
+      },
+    };
   }
 
-  return { commentary: deterministicCommentary(ball), source: 'grounded-engine' };
+  return {
+    commentary: deterministicCommentary(ball),
+    source: 'grounded-engine',
+    meta: {
+      provider: 'deterministic',
+      model: 'fact-engine-v1',
+      status: 'fallback',
+      ballSeq: ball.seq,
+      usedFallback: true,
+    },
+  };
 }

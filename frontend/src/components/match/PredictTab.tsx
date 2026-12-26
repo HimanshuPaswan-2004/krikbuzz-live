@@ -120,7 +120,7 @@ export function PredictTab({
             </div>
           ) : (
             <>
-              <div className="mt-5 grid grid-cols-3 gap-2.5">
+              <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-2.5">
                 {BUCKET_META.map((b) => {
                   const active = selectedBucket === b.id;
                   return (
@@ -129,14 +129,14 @@ export function PredictTab({
                       type="button"
                       disabled={!canPredict}
                       onClick={() => setSelectedBucket(b.id)}
-                      className={`rounded-2xl border-2 p-3.5 text-center transition disabled:opacity-45 ${
+                      className={`min-h-[64px] rounded-2xl border-2 px-2 py-3 text-center transition disabled:opacity-45 sm:p-3.5 ${
                         active
                           ? 'border-emerald-600 bg-emerald-50 shadow-sm'
                           : 'border-slate-200 bg-white hover:border-slate-300'
                       }`}
                     >
-                      <p className="font-mono-num text-sm font-extrabold text-slate-900">{b.title}</p>
-                      <p className="mt-0.5 text-[10px] text-slate-500">{b.subtitle}</p>
+                      <p className="font-mono-num text-xs font-extrabold text-slate-900 sm:text-sm">{b.title}</p>
+                      <p className="mt-0.5 text-[10px] leading-tight text-slate-500">{b.subtitle}</p>
                     </button>
                   );
                 })}

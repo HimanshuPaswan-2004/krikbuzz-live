@@ -337,6 +337,27 @@ function deterministicAnswer(
     };
   }
 
+  // Explicit false-assumption correction (e.g. "India has scored 500/2, right?")
+  const scoreClaim = q.match(/(\d+)\s*\/\s*(\d+)/);
+  if (scoreClaim) {
+    const claimedRuns = Number(scoreClaim[1]);
+    const claimedWkts = Number(scoreClaim[2]);
+    if (claimedRuns !== sb.runs || claimedWkts !== sb.wickets) {
+      return {
+        answer: `No — that score (${claimedRuns}/${claimedWkts}) does not match the stored match data. The actual recorded score is ${facts.currentScore}, run rate ${sb.runRate}.`,
+        refused: false,
+        citations: seqTail,
+        factSummary: [`Rejected false claim ${claimedRuns}/${claimedWkts}`, `Actual: ${facts.currentScore}`],
+      };
+    }
+    return {
+      answer: `Yes — the recorded score matches ${facts.currentScore}, run rate ${sb.runRate}.`,
+      refused: false,
+      citations: seqTail,
+      factSummary: [`Confirmed: ${facts.currentScore}`],
+    };
+  }
+
   // Current score / batting / bowling / summary
   if (/\b(score|status|summary|how is|batting|bowling|crease|run rate|crr|partnership|match)\b/.test(q)) {
     const chaseBit =
