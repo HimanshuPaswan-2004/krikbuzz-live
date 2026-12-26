@@ -9,9 +9,9 @@ A mobile-first, broadcast-grade cricket match centre engineered for **sub-second
 3. **Always-Monotonic Sequence Numbers Across Loops** — When the always-live `demo` T10 match finishes both innings and loops into a new cycle, `seq` keeps incrementing forever (`240 → 241`) so reconnecting clients and tests never see a backwards jump.
 4. **Broadcast Visual Telemetry** — Pure-SVG **Win Probability Tug-of-War**, **Manhattan Over Chart**, **Wagon-Wheel Shot Radar**, clickable last-12-balls timeline, subtle Web Audio chimes (press `M`), and keyboard shortcuts (`1–5`).
 5. **Dual-Engine Persistence** — Zero-config persistent SQLite (`node:sqlite`) locally; set `DATABASE_URL` to switch seamlessly to PostgreSQL (`pg`).
-6. **G1 Multi-Instance Scale Ready** — Optional Redis Pub/Sub bridge (`REDIS_URL`) + `docker-compose.yml` running **2 app nodes** behind Nginx.
+6. **G1 Multi-Instance Scale (Implemented & Ready for Multi-Node Validation)** — Optional Redis Pub/Sub bridge (`REDIS_URL`) + `docker-compose.yml` running **2 app nodes** behind Nginx (`ip_hash`). *Implemented and ready for multi-node validation; local verification ran single-node without Docker Compose.*
 7. **G2 AI Innings Summary** — Automatically generates and broadcasts 3 grounded highlights when each innings finishes.
-8. **All 3 Bonus Features Included** — Web Push notifications on wickets (`sw.js` + `web-push`), offline-ready PWA scorecard (caches shell + live snapshot), and Voice "Ask the match" (`Web Speech API` + speech synthesis).
+8. **All 3 Bonus Features Included** — Web Push notifications on wickets (`sw.js` + `web-push`; *VAPID & Service Worker handler implemented — end-to-end device delivery pending verification on deployed HTTPS origin*), offline-ready PWA scorecard (caches shell + live snapshot), and Voice "Ask the match" (`Web Speech API` + speech synthesis).
 
 ---
 
@@ -141,13 +141,23 @@ Copy `.env.example` to `.env`:
 ## Verification & Tests
 
 ```bash
-# Unit tests (cricket engine, scoring, AI guardrails, EN/Hinglish moderation)
-# + Full end-to-end HTTP & WS contract tests
+# 20 automated tests (4 suites: engine, AI guardrails/moderation, HTTP/WS contract, Phase-2 reliability)
 npm test
 
-# 50-concurrent-WebSocket-client fan-out & latency benchmark
-npm run test:load -- http://localhost:3000
+# 50-concurrent-WebSocket-client high-resolution benchmark (performance.now() RTT & fan-out spread)
+npm run test:load -- http://localhost:3000 50
 ```
+
+**Latest local verification (26 Dec 2026, `http://127.0.0.1:3000`, Supabase Postgres 17.12):**
+- Automated test suite (`npm test`): **20 passed / 0 failed** (`1.72s`)
+- 50-client WebSocket benchmark: **50/50 connected, 50/50 received**
+  - Connect time `p50 / p95 / max`: **24.79 / 27.5 / 27.76 ms**
+  - WS Ping/Pong RTT `p50 / p95 / max`: **2.45 / 5.17 / 8.93 ms**
+  - Fan-out spread `p50 / p95 / max`: **1.92 / 3.63 / 3.74 ms**
+  - Same-host clock delta `p50 / p95 / max`: **2 / 4 / 4 ms** (server `deliverLocal` fan-out previously observed at **3.45 ms**)
+- AI quota note: After 5,050+ live deliveries, Gemini free-tier returned `HTTP 429`; the deterministic grounded fallback took over seamlessly with zero downtime.
+
+> **Deployment status:** Verified locally against Supabase PostgreSQL 17.12. Public HTTPS deployment verification (health check, login, WSS live stream, device Web Push) is still required on the final hosted URL before submission.
 
 ## Deployment (Render / Railway / Fly.io)
 
