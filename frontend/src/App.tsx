@@ -202,10 +202,10 @@ export default function App() {
           {/* Global loading skeleton when no data yet */}
           {stream.loading && !stream.detail && page !== 'home' && (
             <div className="space-y-4">
-              <div className="kb-card h-48 animate-pulse rounded-2xl" />
+              <div className="kb-card h-48 animate-pulse rounded-2xl bg-slate-200/70" />
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <div className="kb-card h-64 animate-pulse rounded-2xl" />
-                <div className="kb-card h-64 animate-pulse rounded-2xl" />
+                <div className="kb-card h-64 animate-pulse rounded-2xl bg-slate-200/70" />
+                <div className="kb-card h-64 animate-pulse rounded-2xl bg-slate-200/70" />
               </div>
             </div>
           )}
@@ -213,13 +213,13 @@ export default function App() {
           {/* Global error state */}
           {stream.error && !stream.detail && page !== 'home' && (
             <div className="kb-card flex flex-col items-center justify-center rounded-3xl p-10 text-center">
-              <WifiOff className="h-10 w-10 text-rose-400" />
-              <h1 className="mt-3 text-lg font-bold text-white">Unable to connect to live feed</h1>
-              <p className="mt-1 max-w-sm text-xs text-slate-400">{stream.error}</p>
+              <WifiOff className="h-10 w-10 text-rose-500" />
+              <h1 className="mt-3 text-lg font-bold text-slate-900">Unable to connect to live feed</h1>
+              <p className="mt-1 max-w-sm text-xs text-slate-500">{stream.error}</p>
               <button
                 type="button"
                 onClick={() => void stream.refreshDetail()}
-                className="kb-btn-emerald mt-4 rounded-xl px-5 py-2 text-xs font-extrabold"
+                className="kb-btn-green mt-4 rounded-xl px-5 py-2 text-xs font-bold"
               >
                 Retry Connection
               </button>
@@ -257,7 +257,7 @@ export default function App() {
               <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.35fr_0.9fr] xl:items-start">
                 {/* Left primary workspace */}
                 <div className="space-y-4">
-                  <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-800 bg-[#0A1020] p-1.5">
+                  <div className="kb-card flex flex-wrap gap-1.5 rounded-2xl p-1.5">
                     {([
                       { id: 'feed', label: 'Live Commentary' },
                       { id: 'analytics', label: 'Analytics & Insights' },
@@ -272,8 +272,8 @@ export default function App() {
                           liveSubTab === t.id
                             ? t.id === 'summary'
                               ? 'kb-btn-purple'
-                              : 'kb-btn-emerald'
-                            : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
+                              : 'kb-btn-green'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                         }`}
                       >
                         {t.label}
@@ -296,11 +296,11 @@ export default function App() {
                     <div className="space-y-4">
                       {stream.summaries.length === 0 ? (
                         <div className="kb-card-purple rounded-2xl p-8 text-center">
-                          <Sparkles className="mx-auto h-8 w-8 text-purple-300" />
-                          <h3 className="mt-3 text-base font-bold text-white">
+                          <Sparkles className="mx-auto h-8 w-8 text-purple-600" />
+                          <h3 className="mt-3 text-base font-bold text-slate-900">
                             AI Innings Summary Pending
                           </h3>
-                          <p className="mt-1 text-xs text-slate-300">
+                          <p className="mt-1 text-xs text-slate-600">
                             When the current innings completes, Gemini automatically generates and
                             broadcasts 3 grounded match highlights right here.
                           </p>
@@ -309,18 +309,18 @@ export default function App() {
                         stream.summaries.map((sum) => (
                           <div key={sum.id} className="kb-card-purple rounded-2xl p-5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-bold uppercase tracking-wider text-purple-200">
+                              <span className="text-xs font-bold uppercase tracking-wider text-purple-700">
                                 Innings {sum.innings} Summary · {sum.scoreLine}
                               </span>
-                              <span className="rounded-full bg-purple-500/20 px-2.5 py-0.5 text-[10px] font-bold uppercase text-purple-200">
+                              <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-purple-700">
                                 {sum.source}
                               </span>
                             </div>
-                            <h3 className="mt-2 text-base font-extrabold text-white">{sum.headline}</h3>
-                            <ul className="mt-3 space-y-2 text-xs text-slate-200">
+                            <h3 className="mt-2 text-base font-extrabold text-slate-900">{sum.headline}</h3>
+                            <ul className="mt-3 space-y-2 text-xs text-slate-700">
                               {sum.highlights.map((h, i) => (
                                 <li key={i} className="flex gap-2.5">
-                                  <span className="font-mono-num font-bold text-emerald-400">0{i + 1}</span>
+                                  <span className="font-mono-num font-bold text-emerald-700">0{i + 1}</span>
                                   <span>{h}</span>
                                 </li>
                               ))}
@@ -334,7 +334,7 @@ export default function App() {
 
                 {/* Right interactive rail on xl desktop */}
                 <aside className="sticky top-20 hidden space-y-3 xl:block" aria-label="Interactive match tools">
-                  <div className="grid grid-cols-3 rounded-2xl border border-slate-800 bg-[#0A1020] p-1">
+                  <div className="kb-card grid grid-cols-3 rounded-2xl p-1">
                     {([
                       { id: 'predict', label: 'Predict', icon: Trophy },
                       { id: 'chat', label: 'Chat', icon: MessageSquare },
@@ -350,8 +350,8 @@ export default function App() {
                             railTab === item.id
                               ? item.id === 'ask'
                                 ? 'bg-purple-600 text-white'
-                                : 'bg-emerald-500 text-slate-950'
-                              : 'text-slate-400 hover:text-white'
+                                : 'bg-emerald-600 text-white'
+                              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                           }`}
                         >
                           <Icon className="h-3.5 w-3.5" />
@@ -392,9 +392,9 @@ export default function App() {
           {/* DEDICATED SCORECARD PAGE (Panel 4) */}
           {page === 'scorecard' && stream.detail && <ScorecardTab detail={stream.detail} />}
 
-          {/* DEDICATED PREDICTIONS PAGE */}
+          {/* DEDICATED PREDICTIONS PAGE (Panel 7) */}
           {page === 'predictions' && stream.detail && (
-            <div className="animate-page-in mx-auto max-w-3xl">
+            <div className="animate-page-in mx-auto max-w-5xl">
               <PredictTab
                 matchId={MATCH_ID}
                 detail={stream.detail}
@@ -403,6 +403,7 @@ export default function App() {
                 leaderboard={stream.leaderboard}
                 onRequireAuth={() => openAuth('signup')}
                 onPredicted={(pred) => stream.setMyPredictions((prev) => [pred, ...prev])}
+                fullPage
               />
             </div>
           )}
@@ -463,7 +464,7 @@ export default function App() {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-800/90 bg-[#050811]/95 backdrop-blur-xl lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-md shadow-[0_-2px_10px_rgba(15,23,42,0.05)] lg:hidden"
       >
         <div className="mx-auto grid max-w-lg grid-cols-5 px-1 py-1.5">
           {MOBILE_TABS.map((t) => {
@@ -482,9 +483,9 @@ export default function App() {
                 className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-bold transition ${
                   active
                     ? isPurple
-                      ? 'bg-purple-500/18 text-purple-300'
-                      : 'bg-emerald-500/14 text-emerald-400'
-                    : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-purple-50 text-purple-700'
+                      : 'bg-emerald-50 text-emerald-700'
+                    : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 <Icon className="h-4 w-4" />
