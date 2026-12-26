@@ -5,10 +5,10 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 
-COPY tsconfig.json tsconfig.server.json ./
+COPY tsconfig.json tsconfig.backend.json ./
 COPY shared ./shared
-COPY client ./client
-COPY server ./server
+COPY frontend ./frontend
+COPY backend ./backend
 
 RUN npm run build
 
@@ -24,4 +24,4 @@ COPY --from=builder /app/dist ./dist
 RUN mkdir -p /app/data
 
 EXPOSE 3000
-CMD ["node", "dist/server/server/src/index.js"]
+CMD ["node", "dist/backend/backend/src/index.js"]

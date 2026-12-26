@@ -3,7 +3,7 @@
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "outDir": "dist/server",
+    "outDir": "dist/backend",
     "rootDir": ".",
     "strict": true,
     "esModuleInterop": true,
@@ -11,6 +11,6 @@
     "resolveJsonModule": true,
     "sourceMap": true
   },
-  "include": ["server/src/**/*.ts", "shared/**/*.ts"],
-  "exclude": ["node_modules", "dist", "client"]
+  "include": ["backend/src/**/*.ts", "shared/**/*.ts"],
+  "exclude": ["node_modules", "dist", "frontend"]
 }

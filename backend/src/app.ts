@@ -484,16 +484,16 @@ export function createApp(deps: AppDeps) {
     res.json({ ok: true });
   });
 
-  // ────────────────────────── Static Client SPA ──────────────────────────
-  const clientDist = path.resolve(process.cwd(), 'dist', 'client');
-  if (fs.existsSync(clientDist)) {
-    app.use(express.static(clientDist));
+  // ────────────────────────── Static Frontend SPA ──────────────────────────
+  const frontendDist = path.resolve(process.cwd(), 'dist', 'frontend');
+  if (fs.existsSync(frontendDist)) {
+    app.use(express.static(frontendDist));
     app.get('*', (req: Request, res: Response, next: NextFunction) => {
       if (req.path.startsWith('/api') || req.path.startsWith('/ws')) {
         next();
         return;
       }
-      res.sendFile(path.join(clientDist, 'index.html'));
+      res.sendFile(path.join(frontendDist, 'index.html'));
     });
   }
 

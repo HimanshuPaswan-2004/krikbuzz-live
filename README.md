@@ -5,7 +5,7 @@ A mobile-first, broadcast-grade cricket match centre engineered for **sub-second
 ## What Makes This Stand Out
 
 1. **Zero-Gap Reconnect Replay (Demoable Right in the Header!)** — Click **Test Replay** to intentionally drop the WebSocket for 8 seconds while the live match continues, then watch the client reconnect with `?since=<lastSeq>` and replay every missed delivery in strict ascending order before switching back to live.
-2. **3-Layer Anti-Hallucination AI** — Every LLM answer and commentary line is constrained to a deterministic match-facts packet, checked by a numeric fact verifier (`server/src/ai/guardrails.ts`), and paired with explicit source-ball sequence citations (`seq #12–#19`) and safe refusals for career/weather/trivia questions.
+2. **3-Layer Anti-Hallucination AI** — Every LLM answer and commentary line is constrained to a deterministic match-facts packet, checked by a numeric fact verifier (`backend/src/ai/guardrails.ts`), and paired with explicit source-ball sequence citations (`seq #12–#19`) and safe refusals for career/weather/trivia questions.
 3. **Always-Monotonic Sequence Numbers Across Loops** — When the always-live `demo` T10 match finishes both innings and loops into a new cycle, `seq` keeps incrementing forever (`240 → 241`) so reconnecting clients and tests never see a backwards jump.
 4. **Broadcast Visual Telemetry** — Pure-SVG **Win Probability Tug-of-War**, **Manhattan Over Chart**, **Wagon-Wheel Shot Radar**, clickable last-12-balls timeline, subtle Web Audio chimes (press `M`), and keyboard shortcuts (`1–5`).
 5. **Dual-Engine Persistence** — Zero-config persistent SQLite (`node:sqlite`) locally; set `DATABASE_URL` to switch seamlessly to PostgreSQL (`pg`).
@@ -64,10 +64,10 @@ Open `http://localhost:3000`. The app serves **both** the React PWA and Express/
 
 ```bash
 # Terminal 1 (API + WS on :3000)
-npm run dev:server
+npm run dev:backend
 
 # Terminal 2 (Vite SPA on :5173 with /api + /ws proxy)
-npm run dev:client
+npm run dev:frontend
 ```
 
 ### Multi-Instance G1 Mode (2 Nodes + Redis + Postgres)

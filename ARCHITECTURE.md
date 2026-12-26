@@ -50,7 +50,7 @@ A naive implementation does:
 
 **Bug:** Any ball broadcast *between step 1 and step 3* is **permanently lost** — or if you subscribe first without buffering, the live ball arrives *before* the replayed balls (out of order!).
 
-### Our Race-Free State Machine (`server/src/ws/hub.ts`)
+### Our Race-Free State Machine (`backend/src/ws/hub.ts`)
 
 ```mermaid
 sequenceDiagram
@@ -81,10 +81,10 @@ sequenceDiagram
 
 LLMs hallucinate cricket numbers when given open-ended prompts. We prevent that with **3 independent layers**:
 
-1. **Deterministic Fact Engine (`server/src/cricket/engine.ts` + `ask.ts`)**:
+1. **Deterministic Fact Engine (`backend/src/cricket/engine.ts` + `ask.ts`)**:
    - Every stat (runs, balls, SR, economy, extras, fall of wickets, last over, boundaries, win probability) is computed strictly in pure TypeScript from stored `balls` rows.
    - The LLM never receives raw unaggregated guessable context — it receives a compact, verified JSON `MatchFactsPacket`.
-2. **Scope Guardrail (`server/src/ai/guardrails.ts`)**:
+2. **Scope Guardrail (`backend/src/ai/guardrails.ts`)**:
    - Out-of-scope queries (career averages, IPL history, weather, umpire names, betting/future guarantees) are intercepted and refused honestly before the LLM is even called.
 3. **Numeric Fact-Checker**:
    - Every numeric token in the LLM's reply is extracted and checked against the exact numbers present in `MatchFactsPacket`.
@@ -99,7 +99,7 @@ LLMs hallucinate cricket numbers when given open-ended prompts. We prevent that 
 If 100,000 fans open the same match simultaneously, here is the exact order things break and how to fix each one:
 
 1. **Single-process WS socket ceiling & JSON serialization CPU** *(breaks first ~10k–20k sockets/node)*:
-   - *Fix:* Run horizontally behind Nginx/Envoy with Redis Pub/Sub (already wired in `server/src/ws/redis.ts`). Pre-serialize `JSON.stringify(msg)` **once per room** (already done in `deliverLocal`), and at 100k+ move to a dedicated fan-out tier (Go/uWebSockets.js or managed Ably/Pusher) or shard rooms across Redis channels.
+   - *Fix:* Run horizontally behind Nginx/Envoy with Redis Pub/Sub (already wired in `backend/src/ws/redis.ts`). Pre-serialize `JSON.stringify(msg)` **once per room** (already done in `deliverLocal`), and at 100k+ move to a dedicated fan-out tier (Go/uWebSockets.js or managed Ably/Pusher) or shard rooms across Redis channels.
 2. **Reconnect "Thundering Herd" after a brief outage**:
    - When 100k phones lose signal for 5 seconds and reconnect simultaneously, every client triggers `SELECT ... FROM balls WHERE seq > since`.
    - *Fix:* Add a short **Redis ring-buffer cache** of the last 200 balls per match (`ZRANGEBYSCORE` in RAM), apply client jittered exponential backoff (`0.5s–5s` randomized), and rate-limit replay requests so PostgreSQL never sees 100k identical reads.
@@ -109,7 +109,7 @@ If 100,000 fans open the same match simultaneously, here is the exact order thin
    - 100k fans receiving 50 chat messages/sec = 5M frames/sec!
    - *Fix:* Partition chat into **regional/team chat rooms** (e.g., 500–2,000 fans per shard) instead of one global room, and coalesce/sample messages at 250ms ticks on the frontend.
 5. **Rate limiter state divergence across nodes**:
-   - *Fix:* Move the in-memory `SlidingWindowLimiter` (`server/src/rateLimit.ts`) to a **Redis Lua atomic sliding window** (`ZREMRANGEBYSCORE` + `ZADD` + `ZCARD`) so 5 msgs / 10s holds strictly across all replicas.
+   - *Fix:* Move the in-memory `SlidingWindowLimiter` (`backend/src/rateLimit.ts`) to a **Redis Lua atomic sliding window** (`ZREMRANGEBYSCORE` + `ZADD` + `ZCARD`) so 5 msgs / 10s holds strictly across all replicas.
 6. **Leader election for the ball simulator**:
    - In `docker-compose.yml`, only `app-1` has `SIMULATOR_AUTO_START=true`. In cloud autoscaling, acquire a **Redis distributed lock** (`SET sim:lock:demo <instanceId> NX PX 5000`) with heartbeat renewal so exactly one node drives the live match even during failover.
 
