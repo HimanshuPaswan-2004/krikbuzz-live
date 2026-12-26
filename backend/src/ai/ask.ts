@@ -397,7 +397,7 @@ export async function askTheMatch(
     user: `Match facts:\n${factsJson}\n\nQuestion: ${cleanQ}`,
     maxTokens: 200,
     temperature: 0.1,
-    timeoutMs: 9000,
+    timeoutMs: 14000,
   });
 
   if (llmReply) {

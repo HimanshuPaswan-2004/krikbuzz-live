@@ -89,7 +89,7 @@ export async function generateBallCommentary(ball: BallEvent): Promise<{
     user: `Ball facts: ${factsText}`,
     maxTokens: 120,
     temperature: 0.4,
-    timeoutMs: 8000,
+    timeoutMs: 14000,
   });
 
   if (llmText) {
