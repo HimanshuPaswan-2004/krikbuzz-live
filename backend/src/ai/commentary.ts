@@ -1,8 +1,24 @@
-import type { BallEvent, CommentaryMeta, ShotZone } from '../../../shared/types.js';
+import type { BallEvent, CommentaryMeta, Scoreboard, ShotZone } from '../../../shared/types.js';
 import { formatOvers } from '../../../shared/types.js';
-import { config } from '../config.js';
+import { metrics } from '../metrics.js';
 import { verifyNumericGrounding } from './guardrails.js';
-import { callLlm, getActiveLlmModel } from './provider.js';
+import { callLlmDetailed } from './provider.js';
+
+export interface GeneratedCommentary {
+  commentary: string;
+  source: 'llm' | 'grounded-engine';
+  meta: CommentaryMeta;
+  deduplicated?: boolean;
+}
+
+const MAX_DEDUP_ENTRIES = 500;
+const completedByBall = new Map<string, GeneratedCommentary>();
+const inflightByBall = new Map<string, Promise<GeneratedCommentary>>();
+
+export function resetCommentaryDedupForTests(): void {
+  completedByBall.clear();
+  inflightByBall.clear();
+}
 
 const ZONE_LABELS: Record<ShotZone, string> = {
   cover: 'through the covers',
@@ -62,76 +78,195 @@ function deterministicCommentary(ball: BallEvent): string {
   return `${ov}: Dot ball. ${ball.bowler} keeps it tight to ${ball.batter}, no run.`;
 }
 
+function crossedMilestone(prevValue: number, nextValue: number, milestones: number[]): number | null {
+  for (const m of milestones) {
+    if (prevValue < m && nextValue >= m) return m;
+  }
+  return null;
+}
+
+/**
+ * Selective AI usage policy to preserve zero-cost free-tier quota:
+ * - Deterministic (no LLM call): dot balls, normal singles, routine deliveries
+ * - AI-worthy: wickets, fours, sixes, and major batting/team milestones
+ */
+export function shouldUseAiForBall(
+  ball: BallEvent,
+  scoreboard?: Scoreboard,
+): { useAi: boolean; reason: string } {
+  if (ball.isWicket) return { useAi: true, reason: 'wicket' };
+  if (ball.runsOffBat === 6) return { useAi: true, reason: 'six' };
+  if (ball.runsOffBat === 4) return { useAi: true, reason: 'boundary_four' };
+
+  if (scoreboard) {
+    const teamPrev = scoreboard.runs - ball.totalRuns;
+    if (crossedMilestone(teamPrev, scoreboard.runs, [50, 100, 150, 200, 250])) {
+      return { useAi: true, reason: 'team_milestone' };
+    }
+    const batter =
+      scoreboard.striker?.name === ball.batter
+        ? scoreboard.striker
+        : scoreboard.nonStriker?.name === ball.batter
+          ? scoreboard.nonStriker
+          : null;
+    if (batter && ball.runsOffBat > 0) {
+      const batterPrev = batter.runs - ball.runsOffBat;
+      if (crossedMilestone(batterPrev, batter.runs, [25, 50, 75, 100])) {
+        return { useAi: true, reason: 'batter_milestone' };
+      }
+    }
+  }
+
+  if (ball.totalRuns === 0) return { useAi: false, reason: 'dot_ball' };
+  if (ball.extraType === 'none' && ball.runsOffBat === 1) return { useAi: false, reason: 'normal_single' };
+  return { useAi: false, reason: 'routine_delivery' };
+}
+
+function storeDedup(key: string, value: GeneratedCommentary): void {
+  completedByBall.set(key, value);
+  if (completedByBall.size > MAX_DEDUP_ENTRIES) {
+    const oldest = completedByBall.keys().next().value;
+    if (oldest) completedByBall.delete(oldest);
+  }
+}
+
 /**
  * Generates one concise, grounded line of commentary from ball data ONLY.
  * Runs asynchronously after the ball is broadcast so it never blocks the live feed.
+ * Deduplicates duplicate ball events so the same delivery never triggers 2 AI calls.
  */
-export async function generateBallCommentary(ball: BallEvent): Promise<{
-  commentary: string;
-  source: 'llm' | 'grounded-engine';
-  meta: CommentaryMeta;
-}> {
-  const facts = {
-    over: formatOvers(ball.legalBallsTotal),
-    batter: ball.batter,
-    bowler: ball.bowler,
-    runsOffBat: ball.runsOffBat,
-    extraType: ball.extraType,
-    extraRuns: ball.extraRuns,
-    totalRuns: ball.totalRuns,
-    isWicket: ball.isWicket,
-    wicketType: ball.wicketType,
-    shotZone: ball.shotZone,
-  };
-  const factsText = JSON.stringify(facts);
+export async function generateBallCommentary(
+  ball: BallEvent,
+  scoreboard?: Scoreboard,
+): Promise<GeneratedCommentary> {
+  // Never re-generate AI commentary for a delivery that already has valid commentary.
+  if (ball.commentary && ball.commentary.trim().length > 0 && ball.commentarySource !== 'pending') {
+    metrics.commentaryDeduplicated += 1;
+    return {
+      commentary: ball.commentary,
+      source: ball.commentarySource,
+      meta: ball.commentaryMeta ?? {
+        provider: ball.commentarySource === 'llm' ? 'llm' : 'deterministic',
+        model: ball.commentarySource === 'llm' ? 'cached-existing' : 'fact-engine-v1',
+        status: ball.commentarySource === 'llm' ? 'generated' : 'selective_deterministic',
+        ballSeq: ball.seq,
+        usedFallback: ball.commentarySource !== 'llm',
+      },
+      deduplicated: true,
+    };
+  }
 
-  const llmText = await callLlm({
-    system:
-      'You are a concise cricket commentator. Write EXACTLY ONE lively sentence (max 22 words) describing this delivery. Use ONLY the provided JSON facts. Do NOT invent any scores, averages, distances, speeds, or player history.',
-    user: `Ball facts: ${factsText}`,
-    maxTokens: 120,
-    temperature: 0.4,
-    timeoutMs: 14000,
-  });
+  const dedupKey = `${ball.matchId}:${ball.seq}`;
+  const cached = completedByBall.get(dedupKey);
+  if (cached) {
+    metrics.commentaryDeduplicated += 1;
+    return { ...cached, deduplicated: true };
+  }
+  const inflight = inflightByBall.get(dedupKey);
+  if (inflight) {
+    metrics.commentaryDeduplicated += 1;
+    const result = await inflight;
+    return { ...result, deduplicated: true };
+  }
 
-  if (llmText) {
-    const cleaned = llmText.replace(/\s+/g, ' ').replace(/^["']|["']$/g, '').trim();
-    const check = verifyNumericGrounding(cleaned, factsText);
-    if (check.ok && cleaned.length >= 12 && cleaned.length <= 220) {
-      return {
-        commentary: cleaned,
-        source: 'llm',
+  const work = (async (): Promise<GeneratedCommentary> => {
+    const policy = shouldUseAiForBall(ball, scoreboard);
+    if (!policy.useAi) {
+      metrics.commentarySelectiveDeterministic += 1;
+      metrics.deterministicResponses += 1;
+      const result: GeneratedCommentary = {
+        commentary: deterministicCommentary(ball),
+        source: 'grounded-engine',
         meta: {
-          provider: config.aiProvider,
-          model: getActiveLlmModel(),
-          status: 'generated',
+          provider: 'deterministic',
+          model: 'fact-engine-v1',
+          status: 'selective_deterministic',
           ballSeq: ball.seq,
-          usedFallback: false,
+          usedFallback: true,
         },
       };
+      storeDedup(dedupKey, result);
+      return result;
     }
-    return {
+
+    const facts = {
+      over: formatOvers(ball.legalBallsTotal),
+      batter: ball.batter,
+      bowler: ball.bowler,
+      runsOffBat: ball.runsOffBat,
+      extraType: ball.extraType,
+      extraRuns: ball.extraRuns,
+      totalRuns: ball.totalRuns,
+      isWicket: ball.isWicket,
+      wicketType: ball.wicketType,
+      shotZone: ball.shotZone,
+    };
+    const factsText = JSON.stringify(facts);
+
+    const llmRes = await callLlmDetailed({
+      purpose: 'commentary',
+      system:
+        'Cricket commentator. Write EXACTLY ONE lively sentence (max 20 words) from the JSON ball facts ONLY. Never invent scores, speeds, distances, or history.',
+      user: `Facts: ${factsText}`,
+      maxTokens: 80,
+      temperature: 0.35,
+      timeoutMs: 8000,
+    });
+
+    if (llmRes) {
+      const cleaned = llmRes.text.replace(/\s+/g, ' ').replace(/^["']|["']$/g, '').trim();
+      const check = verifyNumericGrounding(cleaned, factsText);
+      if (check.ok && cleaned.length >= 12 && cleaned.length <= 220) {
+        const result: GeneratedCommentary = {
+          commentary: cleaned,
+          source: 'llm',
+          meta: {
+            provider: llmRes.provider,
+            model: llmRes.model,
+            status: 'generated',
+            ballSeq: ball.seq,
+            usedFallback: false,
+          },
+        };
+        storeDedup(dedupKey, result);
+        return result;
+      }
+      metrics.deterministicResponses += 1;
+      const guarded: GeneratedCommentary = {
+        commentary: deterministicCommentary(ball),
+        source: 'grounded-engine',
+        meta: {
+          provider: 'deterministic',
+          model: 'fact-engine-v1',
+          status: 'guardrail_fallback',
+          ballSeq: ball.seq,
+          usedFallback: true,
+        },
+      };
+      storeDedup(dedupKey, guarded);
+      return guarded;
+    }
+
+    metrics.deterministicResponses += 1;
+    const fallback: GeneratedCommentary = {
       commentary: deterministicCommentary(ball),
       source: 'grounded-engine',
       meta: {
         provider: 'deterministic',
         model: 'fact-engine-v1',
-        status: 'guardrail_fallback',
+        status: 'fallback',
         ballSeq: ball.seq,
         usedFallback: true,
       },
     };
-  }
+    storeDedup(dedupKey, fallback);
+    return fallback;
+  })();
 
-  return {
-    commentary: deterministicCommentary(ball),
-    source: 'grounded-engine',
-    meta: {
-      provider: 'deterministic',
-      model: 'fact-engine-v1',
-      status: 'fallback',
-      ballSeq: ball.seq,
-      usedFallback: true,
-    },
-  };
+  inflightByBall.set(dedupKey, work);
+  try {
+    return await work;
+  } finally {
+    inflightByBall.delete(dedupKey);
+  }
 }

@@ -3,6 +3,7 @@ import http from 'node:http';
 import { createApp } from './app.js';
 import { generateBallCommentary } from './ai/commentary.js';
 import { generateInningsSummary } from './ai/summary.js';
+import { getProviderChain } from './ai/provider.js';
 import { hashPassword } from './auth.js';
 import { config } from './config.js';
 import { BallSimulator } from './cricket/simulator.js';
@@ -63,8 +64,8 @@ export async function startServer(options?: {
           serverTime: Date.now(),
         });
 
-        // 2) Fire-and-forget AI commentary (M6a: NEVER blocks live feed)
-        void generateBallCommentary(ball)
+        // 2) Fire-and-forget selective AI commentary (M6a: NEVER blocks live feed)
+        void generateBallCommentary(ball, scoreboard)
           .then(async ({ commentary, source, meta }) => {
             if (closing) return;
             if (source === 'llm') metrics.commentaryLlm += 1;
@@ -184,7 +185,7 @@ if (isEntrypoint) {
       const addr = inst.httpServer.address();
       const port = typeof addr === 'object' && addr ? addr.port : config.port;
       console.log(
-        `[krikbuzz-live] Ready on http://localhost:${port} | db=${inst.db.driver} | redis=${inst.hub.redis.connected ? 'on' : 'off'} | ai=${config.aiProvider} | instance=${config.instanceId}`,
+        `[krikbuzz-live] Ready on http://localhost:${port} | db=${inst.db.driver} | redis=${inst.hub.redis.connected ? 'on' : 'off'} | ai=${getProviderChain().join('->') || 'deterministic'} | instance=${config.instanceId}`,
       );
       const shutdown = async () => {
         console.log('\n[krikbuzz-live] Shutting down gracefully...');

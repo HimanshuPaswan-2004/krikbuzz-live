@@ -7,6 +7,7 @@ import { BUCKETS } from '../../shared/types.js';
 import type { ChatMessage, MatchSummary, PredictionBucket } from '../../shared/types.js';
 import { askTheMatch } from './ai/ask.js';
 import { moderateChatMessage } from './ai/moderation.js';
+import { getAiProviderStatus, getProviderChain } from './ai/provider.js';
 import {
   type AuthedRequest,
   hashPassword,
@@ -85,6 +86,7 @@ export function createApp(deps: AppDeps) {
       dbLatencyMs: dbPing.latencyMs,
       redis: hub.redis.connected ? 'connected' : 'single-node',
       aiProvider: config.aiProvider,
+      aiChain: getProviderChain(),
       connectedClients: hub.getConnectionCount(),
       demoMatchSeq: demo?.lastSeq ?? 0,
       uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
@@ -99,6 +101,7 @@ export function createApp(deps: AppDeps) {
       dbPing,
       uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
       memoryMb: Number((process.memoryUsage().rss / (1024 * 1024)).toFixed(1)),
+      aiProviders: getAiProviderStatus(),
       ...metrics.snapshot(hub.getConnectionCount()),
     });
   }));

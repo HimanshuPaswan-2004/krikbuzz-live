@@ -226,18 +226,38 @@ export function FeedTab({ detail, balls, summaries, highlightedSeq, onClearHighl
                       </span>
                       <div className="flex items-center gap-1.5">
                         {b.commentarySource === 'llm' ? (
-                          <span
-                            title={`AI generated commentary (${b.commentaryMeta?.model || 'LLM'})`}
-                            className="inline-flex items-center gap-0.5 rounded-full bg-purple-100 px-1.5 py-0.5 text-[9px] font-bold text-purple-700"
-                          >
-                            <Sparkles className="h-2.5 w-2.5" /> AI
-                          </span>
+                          b.commentaryMeta?.provider === 'groq' ? (
+                            <span
+                              title={`Groq AI commentary (${b.commentaryMeta?.model || 'openai/gpt-oss-20b'})`}
+                              className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800"
+                            >
+                              <Sparkles className="h-2.5 w-2.5" /> Groq
+                            </span>
+                          ) : b.commentaryMeta?.provider === 'gemini' ? (
+                            <span
+                              title={`Gemini AI commentary (${b.commentaryMeta?.model || 'gemini-3.8-flash'})`}
+                              className="inline-flex items-center gap-0.5 rounded-full bg-purple-100 px-1.5 py-0.5 text-[9px] font-bold text-purple-700"
+                            >
+                              <Sparkles className="h-2.5 w-2.5" /> Gemini
+                            </span>
+                          ) : (
+                            <span
+                              title={`AI generated commentary (${b.commentaryMeta?.model || 'LLM'})`}
+                              className="inline-flex items-center gap-0.5 rounded-full bg-purple-100 px-1.5 py-0.5 text-[9px] font-bold text-purple-700"
+                            >
+                              <Sparkles className="h-2.5 w-2.5" /> AI
+                            </span>
+                          )
                         ) : b.commentarySource === 'grounded-engine' ? (
                           <span
-                            title="Deterministic fallback commentary generated from stored ball data"
+                            title={
+                              b.commentaryMeta?.status === 'selective_deterministic'
+                                ? 'Deterministic commentary used on routine delivery to preserve zero-cost AI quota'
+                                : 'Deterministic fallback commentary generated from stored ball data'
+                            }
                             className="inline-flex items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-600"
                           >
-                            Fallback
+                            {b.commentaryMeta?.status === 'selective_deterministic' ? 'Deterministic' : 'Fallback'}
                           </span>
                         ) : null}
                         <span className="font-mono-num text-[10px] text-slate-400">#{b.seq}</span>
@@ -249,7 +269,7 @@ export function FeedTab({ detail, balls, summaries, highlightedSeq, onClearHighl
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-slate-400 italic">
                           <Sparkles className="h-3 w-3 animate-pulse text-purple-500" />
-                          Generating Gemini commentary…
+                          Generating commentary…
                         </span>
                       )}
                     </p>

@@ -61,12 +61,13 @@ export async function generateInningsSummary(
   let finalHighlights: [string, string, string] = [h1, h2, h3];
 
   const llmText = await callLlm({
+    purpose: 'summary',
     system:
       'Summarize a completed cricket innings in valid JSON ONLY: {"headline":"...","highlights":["...","...","..."]}. Use ONLY the provided stats. Exactly 3 concise highlights.',
     user: `Innings facts: ${factsJson}`,
-    maxTokens: 200,
+    maxTokens: 180,
     temperature: 0.2,
-    timeoutMs: 4000,
+    timeoutMs: 6000,
   });
 
   if (llmText) {

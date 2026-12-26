@@ -1,10 +1,48 @@
 import type { AskMatchResponse, BallEvent } from '../../../shared/types.js';
 import { formatOvers } from '../../../shared/types.js';
+import { config } from '../config.js';
 import { computeMatchState } from '../cricket/engine.js';
 import type { MatchRow } from '../db/types.js';
 import { metrics } from '../metrics.js';
 import { detectOutOfScopeQuestion, verifyNumericGrounding } from './guardrails.js';
-import { callLlm } from './provider.js';
+import { callLlmDetailed } from './provider.js';
+
+interface CachedAskEntry {
+  expiresAt: number;
+  response: AskMatchResponse;
+}
+
+const MAX_ASK_CACHE_ENTRIES = 250;
+const askCache = new Map<string, CachedAskEntry>();
+
+export function clearAskCacheForTests(): void {
+  askCache.clear();
+}
+
+function buildAskCacheKey(match: MatchRow, cycleBalls: BallEvent[], question: string): string {
+  const lastSeq = cycleBalls.length > 0 ? cycleBalls[cycleBalls.length - 1].seq : 0;
+  const normalizedQ = question.toLowerCase().trim().replace(/\s+/g, ' ');
+  return `${match.id}:${match.cycle}:${lastSeq}:${normalizedQ}`;
+}
+
+function getCachedAsk(key: string): AskMatchResponse | null {
+  const hit = askCache.get(key);
+  if (!hit) return null;
+  if (Date.now() >= hit.expiresAt) {
+    askCache.delete(key);
+    return null;
+  }
+  return hit.response;
+}
+
+function setCachedAsk(key: string, response: AskMatchResponse): void {
+  const ttlMs = Math.max(10_000, config.aiCacheTtlSeconds * 1000);
+  askCache.set(key, { expiresAt: Date.now() + ttlMs, response });
+  if (askCache.size > MAX_ASK_CACHE_ENTRIES) {
+    const oldest = askCache.keys().next().value;
+    if (oldest) askCache.delete(oldest);
+  }
+}
 
 interface MatchFactsPacket {
   matchTitle: string;
@@ -385,6 +423,26 @@ function deterministicAnswer(
   };
 }
 
+function isScoreOnlyQuestion(question: string): boolean {
+  const q = question.toLowerCase();
+  const asksScore = /\b(current score|what(?:'s| is) the score|score right now|run rate|crr|match status|score\b)\b/.test(q);
+  const asksDetails = /\b(top|highest|most|best|leading|scorer|wicket|bowler|batter|batsman|player|strike rate|economy|boundar|four|six|4s|6s|extra|last over|recent|over\s*\d|chase|target|win prob|who|summary|partnership|fall)\b/.test(q);
+  return asksScore && !asksDetails && !/(\d+)\s*\/\s*(\d+)/.test(q);
+}
+
+function buildCompactScoreFacts(facts: MatchFactsPacket) {
+  return {
+    match: facts.matchTitle,
+    status: facts.status,
+    currentScore: facts.currentScore,
+    runRate: facts.runRate,
+    target: facts.target,
+    runsNeeded: facts.runsNeeded,
+    ballsRemaining: facts.ballsRemaining,
+    seqRange: facts.seqRange,
+  };
+}
+
 export async function askTheMatch(
   match: MatchRow,
   cycleBalls: BallEvent[],
@@ -397,6 +455,7 @@ export async function askTheMatch(
   const scopeCheck = detectOutOfScopeQuestion(cleanQ);
   if (scopeCheck.outOfScope) {
     metrics.askRefused += 1;
+    metrics.deterministicResponses += 1;
     return {
       answer: `I can't answer that from the live match data because ${scopeCheck.reason}. Ask me about the current score, top scorer, top wicket-taker, run rate, boundaries, partnerships, or any over bowled so far.`,
       grounded: true,
@@ -412,69 +471,93 @@ export async function askTheMatch(
     };
   }
 
+  const cacheKey = buildAskCacheKey(match, cycleBalls, cleanQ);
+  const cached = getCachedAsk(cacheKey);
+  if (cached) {
+    metrics.askCacheHits += 1;
+    return {
+      ...cached,
+      latencyMs: Date.now() - start,
+      verificationNote: 'Served from bounded TTL cache (verified against current match state)',
+    };
+  }
+
   const facts = buildFactsPacket(match, cycleBalls);
+  const scoreOnly = isScoreOnlyQuestion(cleanQ);
+  const promptFactsJson = JSON.stringify(scoreOnly ? buildCompactScoreFacts(facts) : facts);
   const factsJson = JSON.stringify(facts);
   const citations = cycleBalls.slice(-8).map((b) => b.seq);
   const seqRange = facts.seqRange;
 
-  // Layer 2: Try LLM strictly grounded in computed facts JSON
-  const llmReply = await callLlm({
+  // Layer 2: Try multi-provider LLM chain (Gemini -> Groq) strictly grounded in compact facts JSON
+  const llmRes = await callLlmDetailed({
+    purpose: 'ask',
     system:
-      'You are Krikbuzz AI, a strict cricket data assistant. Answer ONLY using the JSON match facts provided. NEVER invent, estimate, or alter any number or player name. If the facts do not contain the answer, reply starting with "CANNOT_ANSWER:" and explain briefly. Keep answers under 3 sentences.',
-    user: `Match facts:\n${factsJson}\n\nQuestion: ${cleanQ}`,
-    maxTokens: 200,
+      'Krikbuzz AI cricket assistant. Answer ONLY from the JSON match facts. NEVER invent, estimate, or alter any number or player name. If unavailable, start reply with "CANNOT_ANSWER:". Max 2 short sentences.',
+    user: `Facts:\n${promptFactsJson}\nQ: ${cleanQ}`,
+    maxTokens: 120,
     temperature: 0.1,
-    timeoutMs: 14000,
+    timeoutMs: 8000,
   });
 
-  if (llmReply) {
-    if (llmReply.toUpperCase().startsWith('CANNOT_ANSWER:')) {
-      metrics.askRefused += 1;
-      return {
-        answer: llmReply.replace(/^CANNOT_ANSWER:\s*/i, '').trim(),
-        grounded: true,
-        verified: true,
-        refused: true,
-        source: 'llm',
-        citations,
-        factSummary: ['LLM refused — data unavailable in stored balls'],
-        latencyMs: Date.now() - start,
-        generatedAt: new Date().toISOString(),
-        seqRange,
-        verificationNote: 'LLM refused due to insufficient stored match facts',
-      };
+  if (llmRes) {
+    const llmReply = llmRes.text.trim();
+    if (/^CANNOT_ANSWER\b/i.test(llmReply)) {
+      const cleanedRefusal = llmReply.replace(/^CANNOT_ANSWER[:.\-\s]*/i, '').trim();
+      if (cleanedRefusal.length >= 10) {
+        metrics.askRefused += 1;
+        const response: AskMatchResponse = {
+          answer: cleanedRefusal,
+          grounded: true,
+          verified: true,
+          refused: true,
+          source: 'llm',
+          citations,
+          factSummary: [`${llmRes.provider} refused — data unavailable in stored balls`],
+          latencyMs: Date.now() - start,
+          generatedAt: new Date().toISOString(),
+          seqRange,
+          verificationNote: `Refused by ${llmRes.provider} (${llmRes.model}) due to insufficient stored match facts`,
+        };
+        setCachedAsk(cacheKey, response);
+        return response;
+      }
+      // Bare "CANNOT_ANSWER." with no explanation -> fall through to deterministic grounded correction/refusal
+    } else {
+      // Layer 3: Numeric fact-checker rejects ANY hallucinated number
+      const verification = verifyNumericGrounding(llmReply, factsJson);
+      if (verification.ok) {
+        metrics.askLlm += 1;
+        const response: AskMatchResponse = {
+          answer: llmReply,
+          grounded: true,
+          verified: true,
+          refused: false,
+          source: 'llm',
+          citations,
+          factSummary: [
+            facts.currentScore,
+            seqRange ? `Verified against seq #${seqRange[0]}–#${seqRange[1]}` : 'No balls yet',
+          ],
+          latencyMs: Date.now() - start,
+          generatedAt: new Date().toISOString(),
+          seqRange,
+          verificationNote: `All numbers verified (${llmRes.provider} / ${llmRes.model})`,
+        };
+        setCachedAsk(cacheKey, response);
+        return response;
+      }
+      metrics.guardrailBlocks += 1;
+      console.warn('[ai:ask] Blocked ungrounded numbers from LLM:', verification.ungroundedNumbers);
     }
-
-    // Layer 3: Numeric fact-checker rejects ANY hallucinated number
-    const verification = verifyNumericGrounding(llmReply, factsJson);
-    if (verification.ok) {
-      metrics.askLlm += 1;
-      return {
-        answer: llmReply,
-        grounded: true,
-        verified: true,
-        refused: false,
-        source: 'llm',
-        citations,
-        factSummary: [
-          facts.currentScore,
-          seqRange ? `Verified against seq #${seqRange[0]}–#${seqRange[1]}` : 'No balls yet',
-        ],
-        latencyMs: Date.now() - start,
-        generatedAt: new Date().toISOString(),
-        seqRange,
-        verificationNote: 'All numbers verified against stored match-facts JSON',
-      };
-    }
-    metrics.guardrailBlocks += 1;
-    console.warn('[ai:ask] Blocked ungrounded numbers from LLM:', verification.ungroundedNumbers);
   }
 
   // Deterministic grounded fallback (also used when no LLM key is configured)
   const fallback = deterministicAnswer(cleanQ, match, cycleBalls, facts);
   if (fallback.refused) metrics.askRefused += 1;
   else metrics.askFallback += 1;
-  return {
+  metrics.deterministicResponses += 1;
+  const response: AskMatchResponse = {
     answer: fallback.answer,
     grounded: true,
     verified: true,
@@ -489,4 +572,6 @@ export async function askTheMatch(
       ? 'Refused — question outside stored match data'
       : 'Computed directly from stored ball-by-ball records',
   };
+  setCachedAsk(cacheKey, response);
+  return response;
 }

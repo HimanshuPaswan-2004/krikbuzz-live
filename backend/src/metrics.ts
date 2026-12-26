@@ -30,13 +30,22 @@ export interface MetricsSnapshot {
     lastBroadcastFanoutMs: number;
   };
   ai: {
+    geminiRequests: number;
+    groqRequests: number;
+    deterministicResponses: number;
     commentaryLlm: number;
     commentaryFallback: number;
+    commentarySelectiveDeterministic: number;
+    commentaryDeduplicated: number;
     askLlm: number;
     askFallback: number;
     askRefused: number;
+    askCacheHits: number;
     guardrailBlocks: number;
     moderationBlocks: number;
+    providerFallbacks: number;
+    quotaExhaustions: number;
+    budgetBlocked: number;
   };
 }
 
@@ -53,13 +62,22 @@ class PerformanceMetrics {
   public replayedBallsTotal = 0;
   public lastBroadcastFanoutMs = 0;
 
+  public geminiRequests = 0;
+  public groqRequests = 0;
+  public deterministicResponses = 0;
   public commentaryLlm = 0;
   public commentaryFallback = 0;
+  public commentarySelectiveDeterministic = 0;
+  public commentaryDeduplicated = 0;
   public askLlm = 0;
   public askFallback = 0;
   public askRefused = 0;
+  public askCacheHits = 0;
   public guardrailBlocks = 0;
   public moderationBlocks = 0;
+  public providerFallbacks = 0;
+  public quotaExhaustions = 0;
+  public budgetBlocked = 0;
 
   recordApiRequest(durationMs: number, statusCode: number): void {
     this.totalRequests += 1;
@@ -94,13 +112,22 @@ class PerformanceMetrics {
         lastBroadcastFanoutMs: Number(this.lastBroadcastFanoutMs.toFixed(2)),
       },
       ai: {
+        geminiRequests: this.geminiRequests,
+        groqRequests: this.groqRequests,
+        deterministicResponses: this.deterministicResponses,
         commentaryLlm: this.commentaryLlm,
         commentaryFallback: this.commentaryFallback,
+        commentarySelectiveDeterministic: this.commentarySelectiveDeterministic,
+        commentaryDeduplicated: this.commentaryDeduplicated,
         askLlm: this.askLlm,
         askFallback: this.askFallback,
         askRefused: this.askRefused,
+        askCacheHits: this.askCacheHits,
         guardrailBlocks: this.guardrailBlocks,
         moderationBlocks: this.moderationBlocks,
+        providerFallbacks: this.providerFallbacks,
+        quotaExhaustions: this.quotaExhaustions,
+        budgetBlocked: this.budgetBlocked,
       },
     };
   }

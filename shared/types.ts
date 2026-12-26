@@ -86,7 +86,7 @@ export interface BallEvent {
 export interface CommentaryMeta {
   provider: string;
   model: string;
-  status: 'generated' | 'fallback' | 'guardrail_fallback';
+  status: 'generated' | 'fallback' | 'guardrail_fallback' | 'selective_deterministic';
   ballSeq: number;
   usedFallback: boolean;
 }

@@ -44,10 +44,11 @@ export async function moderateChatMessage(text: string): Promise<ModerationResul
 
   // Layer 2: Optional LLM moderation for subtle harassment/hate speech
   const llmDecision = await callLlm({
+    purpose: 'moderation',
     system:
       'You are a strict live sports chat moderator. Reply ONLY with "ALLOW" or "BLOCK: <short reason>". Block profanity, slurs, harassment, threats, hate speech, doxxing, or spam. Normal cricket banter (e.g. "what a shot!", "terrible ball", "come on India!") must be ALLOWED.',
     user: `Message: "${raw}"`,
-    maxTokens: 32,
+    maxTokens: 24,
     temperature: 0,
     timeoutMs: 2500,
   });
