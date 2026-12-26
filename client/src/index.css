@@ -1,0 +1,112 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    background-color: #060A11;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -15%, rgba(16, 185, 129, 0.14), transparent 60%),
+      radial-gradient(ellipse 55% 40% at 100% 10%, rgba(14, 165, 233, 0.08), transparent 55%),
+      radial-gradient(ellipse 50% 45% at 0% 80%, rgba(99, 102, 241, 0.07), transparent 60%);
+    background-attachment: fixed;
+    min-height: 100dvh;
+  }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.glass-panel {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.78) 0%, rgba(10, 15, 28, 0.86) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  backdrop-filter: blur(14px);
+}
+
+.glass-subtle {
+  background: rgba(15, 23, 42, 0.52);
+  border: 1px solid rgba(148, 163, 184, 0.1);
+}
+
+@keyframes ballPop {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes scoreFlash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 22px rgba(16, 185, 129, 0);
+  }
+}
+
+@keyframes wicketFlash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65);
+  }
+  100% {
+    box-shadow: 0 0 0 28px rgba(239, 68, 68, 0);
+  }
+}
+
+@keyframes boundaryFlash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 26px rgba(245, 158, 11, 0);
+  }
+}
+
+.animate-ball-pop {
+  animation: ballPop 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.flash-wicket {
+  animation: wicketFlash 0.9s ease-out;
+}
+
+.flash-boundary {
+  animation: boundaryFlash 0.85s ease-out;
+}
+
+.flash-score {
+  animation: scoreFlash 0.65s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ball-pop,
+  .flash-wicket,
+  .flash-boundary,
+  .flash-score {
+    animation: none !important;
+  }
+}
+
+/* Crisp custom scrollbars for live feeds */
+.feed-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.feed-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.feed-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.18);
+  border-radius: 9999px;
+}
+.feed-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.32);
+}
