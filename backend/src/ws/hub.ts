@@ -1,7 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import { URL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
-import type { BallEvent, WsServerMessage } from '../../../shared/types.js';
+import type { BallEvent, MatchSummary, Scoreboard, WsServerMessage } from '../../../shared/types.js';
 import { config } from '../config.js';
 import { computeMatchState } from '../cricket/engine.js';
 import type { Database } from '../db/types.js';
@@ -26,9 +26,20 @@ interface ClientConn {
  *
  * Also supports Redis pub/sub (G1) to fan out across multiple server instances.
  */
+interface MatchCache {
+  match: MatchSummary;
+  scoreboard: Scoreboard;
+  ring: BallEvent[]; // Last 250 balls in ascending seq order (avoids thundering-herd DB reads)
+  lastSeq: number;
+}
+
+const RING_CAPACITY = 250;
+
 export class MatchWsHub {
   private wss: WebSocketServer;
   private rooms = new Map<string, Set<ClientConn>>();
+  private caches = new Map<string, MatchCache>();
+  private loadingCaches = new Map<string, Promise<MatchCache | null>>();
   private heartbeatTimer: NodeJS.Timeout;
   public readonly redis: RedisPubSubBridge;
 
@@ -86,6 +97,34 @@ export class MatchWsHub {
     }
   }
 
+  private loadCacheOnce(matchId: string): Promise<MatchCache | null> {
+    const existing = this.caches.get(matchId);
+    if (existing) return Promise.resolve(existing);
+    let inflight = this.loadingCaches.get(matchId);
+    if (!inflight) {
+      inflight = (async () => {
+        try {
+          const match = await this.db.getMatch(matchId);
+          if (!match) return null;
+          const cycleBalls = await this.db.getBallsForCycle(matchId, match.cycle);
+          const computed = computeMatchState(match, cycleBalls);
+          const cache: MatchCache = {
+            match: { ...match, scoreboard: computed.scoreboard },
+            scoreboard: computed.scoreboard,
+            ring: cycleBalls.slice(-RING_CAPACITY),
+            lastSeq: match.lastSeq,
+          };
+          this.caches.set(matchId, cache);
+          return cache;
+        } finally {
+          this.loadingCaches.delete(matchId);
+        }
+      })();
+      this.loadingCaches.set(matchId, inflight);
+    }
+    return inflight;
+  }
+
   private async handleConnection(ws: WebSocket, rawUrl: string): Promise<void> {
     const parsed = new URL(rawUrl, 'http://localhost');
     const matchId = parsed.searchParams.get('matchId') || 'demo';
@@ -128,27 +167,33 @@ export class MatchWsHub {
     ws.on('error', cleanup);
 
     try {
-      const match = await this.db.getMatch(matchId);
-      if (!match) {
+      const cache = await this.loadCacheOnce(matchId);
+      if (!cache) {
         this.sendRaw(ws, { type: 'pong', ts: 0, serverTime: Date.now() });
         ws.close(1008, `Unknown matchId: ${matchId}`);
         return;
       }
 
-      // Replay missed balls when `since` is supplied (ordered strictly ascending)
+      // Replay missed balls: serve from RAM ring buffer when covered (zero DB thundering-herd!),
+      // else fall back to PostgreSQL/SQLite for older cursors.
       let missed: BallEvent[] = [];
       if (sinceSeq !== null) {
-        missed = await this.db.getBallsSince(matchId, sinceSeq);
+        const oldestInRing = cache.ring[0]?.seq;
+        const canServeFromRam =
+          sinceSeq >= cache.lastSeq ||
+          (oldestInRing !== undefined && sinceSeq >= oldestInRing - 1);
+        if (canServeFromRam) {
+          missed = cache.ring.filter((b) => b.seq > sinceSeq);
+        } else {
+          missed = await this.db.getBallsSince(matchId, sinceSeq);
+        }
       }
-
-      const cycleBalls = await this.db.getBallsForCycle(matchId, match.cycle);
-      const computed = computeMatchState(match, cycleBalls);
 
       this.sendRaw(ws, {
         type: 'snapshot',
-        match: { ...match, scoreboard: computed.scoreboard },
+        match: cache.match,
         replayedCount: missed.length,
-        lastSeq: match.lastSeq,
+        lastSeq: cache.lastSeq,
         instanceId: this.instanceId,
         serverTime: Date.now(),
       });
@@ -157,14 +202,13 @@ export class MatchWsHub {
       for (const ball of missed) {
         if (ws.readyState !== WebSocket.OPEN) return;
         if (ball.seq <= client.lastSentSeq) continue;
-        // Compute accurate scoreboard at the latest state for replayed ball
         const replayMsg: WsServerMessage = {
           type: 'ball',
           seq: ball.seq,
           matchId,
           ball,
-          scoreboard: computed.scoreboard,
-          matchStatus: match.status,
+          scoreboard: cache.scoreboard,
+          matchStatus: cache.match.status,
           replayed: true,
           serverTime: Date.now(),
         };
@@ -196,7 +240,50 @@ export class MatchWsHub {
     }
   }
 
+  private updateCache(matchId: string, msg: WsServerMessage): void {
+    const cache = this.caches.get(matchId);
+    if (!cache) return;
+    if (msg.type === 'ball') {
+      cache.scoreboard = msg.scoreboard;
+      cache.lastSeq = Math.max(cache.lastSeq, msg.seq);
+      cache.match = {
+        ...cache.match,
+        status: msg.matchStatus,
+        lastSeq: cache.lastSeq,
+        scoreboard: msg.scoreboard,
+        updatedAt: msg.ball.createdAt,
+      };
+      if (!cache.ring.some((b) => b.seq === msg.seq)) {
+        cache.ring.push(msg.ball);
+        if (cache.ring.length > RING_CAPACITY) {
+          cache.ring.splice(0, cache.ring.length - RING_CAPACITY);
+        }
+      }
+    } else if (msg.type === 'commentary') {
+      const target = cache.ring.find((b) => b.seq === msg.seq);
+      if (target) {
+        target.commentary = msg.commentary;
+        target.commentarySource = msg.source;
+      }
+    } else if (msg.type === 'match_cycle') {
+      cache.scoreboard = msg.scoreboard;
+      cache.lastSeq = Math.max(cache.lastSeq, msg.lastSeq);
+      cache.match = {
+        ...cache.match,
+        cycle: msg.cycle,
+        status: 'live',
+        currentInnings: 1,
+        target: null,
+        resultText: null,
+        lastSeq: cache.lastSeq,
+        scoreboard: msg.scoreboard,
+      };
+      cache.ring = [];
+    }
+  }
+
   private deliverLocal(matchId: string, msg: WsServerMessage): void {
+    this.updateCache(matchId, msg);
     const room = this.rooms.get(matchId);
     if (!room || room.size === 0) return;
 
