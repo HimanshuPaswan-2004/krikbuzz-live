@@ -6,7 +6,7 @@ import {
   Sparkles,
   Trophy,
 } from 'lucide-react';
-import type { AppPage, MatchDetailPayload } from '../types';
+import type { AppPage, MatchDetailPayload } from '../../types';
 
 interface HomePageProps {
   detail: MatchDetailPayload | null;

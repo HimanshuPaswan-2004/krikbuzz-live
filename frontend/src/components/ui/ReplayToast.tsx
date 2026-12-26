@@ -1,5 +1,5 @@
 import { AlertCircle, CheckCircle2, Flame, RefreshCw, Sparkles, Trophy } from 'lucide-react';
-import type { ToastMessage } from '../types';
+import type { ToastMessage } from '../../types';
 
 export function ReplayToast({ toasts }: { toasts: ToastMessage[] }) {
   if (toasts.length === 0) return null;

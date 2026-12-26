@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Send, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { ApiError, api } from '../lib/api';
-import type { ChatMessage, User } from '../types';
+import { ApiError, api } from '../../lib/api';
+import type { ChatMessage, User } from '../../types';
 
 interface ChatTabProps {
   matchId: string;

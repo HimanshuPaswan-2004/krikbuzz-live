@@ -1,5 +1,5 @@
 import { MapPin, Trophy } from 'lucide-react';
-import type { BallEvent, MatchDetailPayload } from '../types';
+import type { BallEvent, MatchDetailPayload } from '../../types';
 
 interface ScoreHeroProps {
   detail: MatchDetailPayload;

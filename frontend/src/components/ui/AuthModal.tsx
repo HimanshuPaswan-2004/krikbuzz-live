@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, Eye, EyeOff, Lock, Mail, User as UserIcon, X } from 'lucide-react';
-import { ApiError, api, setStoredToken } from '../lib/api';
-import type { User } from '../types';
+import { ApiError, api, setStoredToken } from '../../lib/api';
+import type { User } from '../../types';
 
 interface AuthModalProps {
   open: boolean;

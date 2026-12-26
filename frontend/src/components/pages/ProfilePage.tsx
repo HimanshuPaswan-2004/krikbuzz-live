@@ -1,5 +1,5 @@
 import { Bell, LogOut, Shield, Sparkles, Trophy, Volume2 } from 'lucide-react';
-import type { AppPage, PredictionRecord, User } from '../types';
+import type { AppPage, PredictionRecord, User } from '../../types';
 
 interface ProfilePageProps {
   user: User | null;

@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Award, CheckCircle2, Clock, Flame, Lock, Trophy } from 'lucide-react';
-import { ApiError, api } from '../lib/api';
+import { ApiError, api } from '../../lib/api';
 import type {
   LeaderboardEntry,
   MatchDetailPayload,
   PredictionBucket,
   PredictionRecord,
   User,
-} from '../types';
+} from '../../types';
 
 interface PredictTabProps {
   matchId: string;

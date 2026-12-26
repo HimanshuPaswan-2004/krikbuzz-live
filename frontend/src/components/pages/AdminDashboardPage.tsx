@@ -12,8 +12,8 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { api } from '../lib/api';
-import type { HealthInfo, MatchDetailPayload, ModerationLog, User } from '../types';
+import { api } from '../../lib/api';
+import type { HealthInfo, MatchDetailPayload, ModerationLog, User } from '../../types';
 
 interface AdminDashboardPageProps {
   matchId: string;

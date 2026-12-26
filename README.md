@@ -15,6 +15,47 @@ A mobile-first, broadcast-grade cricket match centre engineered for **sub-second
 
 ---
 
+## Project Structure
+
+```text
+krikbuzz-live/
+├── shared/                   # Shared TypeScript domain contracts & scoring helpers
+│   └── types.ts
+├── backend/                  # Express + ws WebSocket hub + ball simulator
+│   ├── src/
+│   │   ├── ai/               # Gemini/Groq/OpenRouter provider, guardrails, commentary, ask, summary, moderation
+│   │   ├── cricket/          # Deterministic scoreboard engine, rosters, always-live simulator
+│   │   ├── db/               # Dual adapters (Supabase/PostgreSQL + local SQLite)
+│   │   ├── ws/               # Race-free replay hub (RAM ring buffer) + Redis Pub/Sub bridge (G1)
+│   │   ├── scripts/          # 50-client WebSocket latency & fan-out benchmark
+│   │   ├── app.ts            # REST API routes matching the required contract
+│   │   ├── auth.ts           # scrypt password hashing + HS256 JWT + RBAC middleware
+│   │   ├── config.ts         # Typed environment configuration
+│   │   ├── index.ts          # Server bootstrap & graceful shutdown
+│   │   ├── push.ts           # Web Push VAPID wicket notifications (Bonus)
+│   │   └── rateLimit.ts      # Sliding-window rate limiter (5 msgs / 10s)
+│   └── tests/                # Unit tests (engine, guardrails) & end-to-end contract tests
+├── frontend/                 # React 19 + Vite 6 + Tailwind v4 mobile-first PWA
+│   ├── public/               # PWA manifest, Service Worker (offline + push), icons, hero artwork
+│   └── src/
+│       ├── components/
+│       │   ├── layout/       # Navbar, Sidebar
+│       │   ├── pages/        # HomePage, AdminDashboardPage, ProfilePage
+│       │   ├── match/        # ScoreHero, FeedTab, AnalyticsPanel, ScorecardTab, PredictTab, ChatTab, AskAiTab
+│       │   └── ui/           # AuthModal, ReplayToast
+│       ├── hooks/            # useMatchStream (WS reconnect replay, chimes, offline fallback)
+│       └── lib/              # Typed REST client, offline cache, Web Audio chimes
+├── infra/
+│   └── nginx.conf            # ip_hash WebSocket load balancer for G1 multi-instance mode
+├── Dockerfile
+├── docker-compose.yml        # Postgres + Redis + 2 app nodes + Nginx
+├── render.yaml               # 1-click Render deployment blueprint
+├── ARCHITECTURE.md           # Deep walkthrough guide (replay, guardrails, 100k scaling)
+└── README.md
+```
+
+---
+
 ## Tech Stack
 
 | Layer | Technology |

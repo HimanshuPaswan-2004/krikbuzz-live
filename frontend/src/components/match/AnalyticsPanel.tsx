@@ -1,5 +1,5 @@
 import { Calendar, MapPin, ShieldCheck, Sparkles, TrendingUp, Trophy } from 'lucide-react';
-import type { MatchDetailPayload } from '../types';
+import type { MatchDetailPayload } from '../../types';
 
 export function AnalyticsPanel({ detail }: { detail: MatchDetailPayload }) {
   const { match, scoreboard: sb } = detail;

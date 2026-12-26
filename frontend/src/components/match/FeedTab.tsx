@@ -1,5 +1,5 @@
 import { BarChart3, Sparkles, Target } from 'lucide-react';
-import type { BallEvent, InningsSummaryRecord, MatchDetailPayload, OverAggregate } from '../types';
+import type { BallEvent, InningsSummaryRecord, MatchDetailPayload, OverAggregate } from '../../types';
 
 interface FeedTabProps {
   detail: MatchDetailPayload;

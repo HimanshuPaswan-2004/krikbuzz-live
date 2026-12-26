@@ -7,20 +7,20 @@ import {
   Trophy,
   WifiOff,
 } from 'lucide-react';
-import { AdminDashboardPage } from './components/AdminDashboardPage';
-import { AnalyticsPanel } from './components/AnalyticsPanel';
-import { AskAiTab } from './components/AskAiTab';
-import { AuthModal } from './components/AuthModal';
-import { ChatTab } from './components/ChatTab';
-import { FeedTab } from './components/FeedTab';
-import { HomePage } from './components/HomePage';
-import { Navbar } from './components/Navbar';
-import { PredictTab } from './components/PredictTab';
-import { ProfilePage } from './components/ProfilePage';
-import { ReplayToast } from './components/ReplayToast';
-import { ScorecardTab } from './components/ScorecardTab';
-import { ScoreHero } from './components/ScoreHero';
-import { Sidebar } from './components/Sidebar';
+import { Navbar } from './components/layout/Navbar';
+import { Sidebar } from './components/layout/Sidebar';
+import { AnalyticsPanel } from './components/match/AnalyticsPanel';
+import { AskAiTab } from './components/match/AskAiTab';
+import { ChatTab } from './components/match/ChatTab';
+import { FeedTab } from './components/match/FeedTab';
+import { PredictTab } from './components/match/PredictTab';
+import { ScorecardTab } from './components/match/ScorecardTab';
+import { ScoreHero } from './components/match/ScoreHero';
+import { AdminDashboardPage } from './components/pages/AdminDashboardPage';
+import { HomePage } from './components/pages/HomePage';
+import { ProfilePage } from './components/pages/ProfilePage';
+import { AuthModal } from './components/ui/AuthModal';
+import { ReplayToast } from './components/ui/ReplayToast';
 import { useMatchStream } from './hooks/useMatchStream';
 import { api, getStoredToken, setStoredToken } from './lib/api';
 import type { AppPage, HealthInfo, User } from './types';

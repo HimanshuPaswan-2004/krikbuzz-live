@@ -10,8 +10,8 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import type { ConnectionState } from '../hooks/useMatchStream';
-import type { AppPage, User } from '../types';
+import type { ConnectionState } from '../../hooks/useMatchStream';
+import type { AppPage, User } from '../../types';
 
 interface NavbarProps {
   page: AppPage;

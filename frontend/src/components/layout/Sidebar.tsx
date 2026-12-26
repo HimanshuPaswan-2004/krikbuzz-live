@@ -9,7 +9,7 @@ import {
   User as UserIcon,
   X,
 } from 'lucide-react';
-import type { AppPage, User } from '../types';
+import type { AppPage, User } from '../../types';
 
 interface SidebarProps {
   page: AppPage;

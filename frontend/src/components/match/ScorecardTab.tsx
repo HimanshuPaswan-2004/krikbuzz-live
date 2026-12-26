@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { MatchDetailPayload } from '../types';
+import type { MatchDetailPayload } from '../../types';
 
 /**
  * Matches Panel 4 (Scorecard Page):

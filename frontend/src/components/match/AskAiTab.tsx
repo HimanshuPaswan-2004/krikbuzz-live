@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Mic, MicOff, Send, ShieldCheck, Sparkles, Volume2 } from 'lucide-react';
-import { ApiError, api } from '../lib/api';
-import type { AskMatchResponse, InningsSummaryRecord } from '../types';
+import { ApiError, api } from '../../lib/api';
+import type { AskMatchResponse, InningsSummaryRecord } from '../../types';
 
 interface AskAiTabProps {
   matchId: string;
