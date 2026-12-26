@@ -1,21 +1,29 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Lock, Mail, User as UserIcon, X } from 'lucide-react';
 import { ApiError, api, setStoredToken } from '../lib/api';
 import type { User } from '../types';
 
 interface AuthModalProps {
   open: boolean;
+  initialMode?: 'login' | 'signup';
   onClose: () => void;
   onAuthenticated: (user: User) => void;
 }
 
-export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
-  const [mode, setMode] = useState<'login' | 'signup'>('signup');
+export function AuthModal({ open, initialMode = 'signup', onClose, onAuthenticated }: AuthModalProps) {
+  const [mode, setMode] = useState<'login' | 'signup'>(initialMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setMode(initialMode);
+      setError(null);
+    }
+  }, [open, initialMode]);
 
   if (!open) return null;
 

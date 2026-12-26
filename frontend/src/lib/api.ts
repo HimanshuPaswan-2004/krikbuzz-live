@@ -2,6 +2,7 @@ import type {
   AskMatchResponse,
   BallEvent,
   ChatMessage,
+  HealthInfo,
   LeaderboardEntry,
   MatchDetailPayload,
   MatchSummary,
@@ -57,7 +58,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  health: () => request<{ status: string; instanceId: string; db: string; redis: string; aiProvider: string }>('/api/health'),
+  health: () => request<HealthInfo>('/api/health'),
   signup: (email: string, password: string, name: string) =>
     request<{ token: string; user: User }>('/api/auth/signup', {
       method: 'POST',

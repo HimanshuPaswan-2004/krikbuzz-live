@@ -50,7 +50,28 @@ export interface MatchDetailPayload {
   recentBalls: BallEvent[];
 }
 
+export type AppPage =
+  | 'home'
+  | 'live'
+  | 'scorecard'
+  | 'predictions'
+  | 'chat'
+  | 'ask'
+  | 'simulator'
+  | 'profile';
+
 export type ActiveTab = 'feed' | 'predict' | 'chat' | 'ask' | 'scorecard';
+
+export interface HealthInfo {
+  status: string;
+  instanceId: string;
+  db: string;
+  redis: string;
+  aiProvider: string;
+  connectedClients: number;
+  demoMatchSeq: number;
+  uptimeSeconds: number;
+}
 
 export interface ToastMessage {
   id: string;

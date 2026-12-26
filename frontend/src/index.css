@@ -4,16 +4,26 @@
   :root {
     color-scheme: dark;
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --kb-bg: #050811;
+    --kb-surface: #0b1020;
+    --kb-card: #0f162b;
+    --kb-card-hover: #131c36;
+    --kb-border: rgba(148, 163, 184, 0.14);
+    --kb-emerald: #22c55e;
+    --kb-emerald-glow: rgba(34, 197, 94, 0.25);
+    --kb-purple: #8b5cf6;
+    --kb-purple-glow: rgba(139, 92, 246, 0.24);
   }
 
   body {
-    background-color: #060A11;
+    background-color: var(--kb-bg);
     background-image:
-      radial-gradient(ellipse 80% 50% at 50% -15%, rgba(16, 185, 129, 0.14), transparent 60%),
-      radial-gradient(ellipse 55% 40% at 100% 10%, rgba(14, 165, 233, 0.08), transparent 55%),
-      radial-gradient(ellipse 50% 45% at 0% 80%, rgba(99, 102, 241, 0.07), transparent 60%);
+      radial-gradient(ellipse 65% 45% at 12% -8%, rgba(34, 197, 94, 0.12), transparent 60%),
+      radial-gradient(ellipse 60% 45% at 92% 0%, rgba(139, 92, 246, 0.14), transparent 62%),
+      radial-gradient(ellipse 50% 45% at 50% 100%, rgba(16, 185, 129, 0.06), transparent 60%);
     background-attachment: fixed;
     min-height: 100dvh;
+    color: #f1f5f9;
   }
 
   .font-mono-num {
@@ -22,21 +32,59 @@
   }
 }
 
+.kb-card {
+  background: linear-gradient(180deg, rgba(16, 23, 43, 0.88) 0%, rgba(10, 15, 30, 0.94) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.13);
+  box-shadow: 0 10px 30px -15px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(14px);
+}
+
+.kb-card-purple {
+  background: linear-gradient(135deg, rgba(88, 28, 135, 0.34) 0%, rgba(15, 22, 43, 0.95) 60%, rgba(30, 27, 75, 0.65) 100%);
+  border: 1px solid rgba(139, 92, 246, 0.32);
+  box-shadow: 0 12px 35px -16px rgba(139, 92, 246, 0.35);
+}
+
+.kb-card-emerald {
+  background: linear-gradient(135deg, rgba(20, 83, 45, 0.38) 0%, rgba(11, 16, 32, 0.95) 65%);
+  border: 1px solid rgba(34, 197, 94, 0.32);
+  box-shadow: 0 12px 35px -16px rgba(34, 197, 94, 0.3);
+}
+
 .glass-panel {
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.78) 0%, rgba(10, 15, 28, 0.86) 100%);
-  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: linear-gradient(180deg, rgba(15, 22, 43, 0.86) 0%, rgba(10, 15, 30, 0.94) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.13);
+  box-shadow: 0 10px 30px -15px rgba(0, 0, 0, 0.65);
   backdrop-filter: blur(14px);
 }
 
 .glass-subtle {
-  background: rgba(15, 23, 42, 0.52);
+  background: rgba(15, 23, 42, 0.58);
   border: 1px solid rgba(148, 163, 184, 0.1);
+}
+
+.kb-btn-emerald {
+  background: linear-gradient(180deg, #22c55e 0%, #16a34a 100%);
+  color: #031109;
+  box-shadow: 0 6px 20px -6px rgba(34, 197, 94, 0.55);
+}
+.kb-btn-emerald:hover {
+  filter: brightness(1.08);
+}
+
+.kb-btn-purple {
+  background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 20px -6px rgba(139, 92, 246, 0.55);
+}
+.kb-btn-purple:hover {
+  filter: brightness(1.08);
 }
 
 @keyframes ballPop {
   0% {
     opacity: 0;
-    transform: translateY(-8px) scale(0.92);
+    transform: translateY(-8px) scale(0.94);
   }
   100% {
     opacity: 1;
@@ -44,18 +92,29 @@
   }
 }
 
-@keyframes scoreFlash {
+@keyframes fadeInUp {
   0% {
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45);
+    opacity: 0;
+    transform: translateY(10px);
   }
   100% {
-    box-shadow: 0 0 0 22px rgba(16, 185, 129, 0);
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scoreFlash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.5);
+  }
+  100% {
+    box-shadow: 0 0 0 24px rgba(34, 197, 94, 0);
   }
 }
 
 @keyframes wicketFlash {
   0% {
-    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
   }
   100% {
     box-shadow: 0 0 0 28px rgba(239, 68, 68, 0);
@@ -75,6 +134,10 @@
   animation: ballPop 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+.animate-page-in {
+  animation: fadeInUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 .flash-wicket {
   animation: wicketFlash 0.9s ease-out;
 }
@@ -89,6 +152,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-ball-pop,
+  .animate-page-in,
   .flash-wicket,
   .flash-boundary,
   .flash-score {
@@ -96,7 +160,13 @@
   }
 }
 
-/* Crisp custom scrollbars for live feeds */
+/* Accessible focus outline */
+:focus-visible {
+  outline: 2px solid #22c55e;
+  outline-offset: 2px;
+}
+
+/* Crisp custom scrollbars */
 .feed-scroll::-webkit-scrollbar {
   width: 6px;
 }
@@ -104,9 +174,9 @@
   background: transparent;
 }
 .feed-scroll::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.18);
+  background: rgba(148, 163, 184, 0.22);
   border-radius: 9999px;
 }
 .feed-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.32);
+  background: rgba(148, 163, 184, 0.38);
 }
