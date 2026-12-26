@@ -18,9 +18,16 @@ import { config } from './config.js';
 import { computeMatchState } from './cricket/engine.js';
 import type { BallSimulator, SimulateBallOverride } from './cricket/simulator.js';
 import type { Database } from './db/types.js';
+import { metrics } from './metrics.js';
 import type { PushNotificationService } from './push.js';
 import { SlidingWindowLimiter } from './rateLimit.js';
 import type { MatchWsHub } from './ws/hub.js';
+
+const asyncHandler =
+  (fn: (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void>) =>
+  (req: Request, res: Response, next: NextFunction) => {
+    Promise.resolve(fn(req as AuthedRequest, res, next)).catch(next);
+  };
 
 export interface AppDeps {
   db: Database;
@@ -52,20 +59,49 @@ export function createApp(deps: AppDeps) {
   );
   app.use(express.json({ limit: '128kb' }));
 
-  // ────────────────────────── Health ──────────────────────────
-  app.get('/api/health', async (_req: Request, res: Response) => {
-    const demo = await db.getMatch('demo');
-    res.json({
-      status: 'ok',
+  // Request latency telemetry (feeds /api/metrics & Admin System Health dashboard)
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (!req.path.startsWith('/api')) {
+      next();
+      return;
+    }
+    const t0 = performance.now();
+    res.on('finish', () => {
+      metrics.recordApiRequest(performance.now() - t0, res.statusCode);
+    });
+    next();
+  });
+
+  // ────────────────────────── Health & Metrics ──────────────────────────
+  app.get('/api/health', asyncHandler(async (_req: Request, res: Response) => {
+    const dbPing = await db.ping();
+    const demo = dbPing.ok ? await db.getMatch('demo') : null;
+    const status = dbPing.ok ? 'ok' : 'degraded';
+    res.status(dbPing.ok ? 200 : 503).json({
+      status,
       instanceId: hub.instanceId,
       db: db.driver,
+      dbConnected: dbPing.ok,
+      dbLatencyMs: dbPing.latencyMs,
       redis: hub.redis.connected ? 'connected' : 'single-node',
       aiProvider: config.aiProvider,
       connectedClients: hub.getConnectionCount(),
       demoMatchSeq: demo?.lastSeq ?? 0,
       uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
     });
-  });
+  }));
+
+  app.get('/api/metrics', requireAdmin, asyncHandler(async (_req: Request, res: Response) => {
+    const dbPing = await db.ping();
+    res.json({
+      instanceId: hub.instanceId,
+      db: db.driver,
+      dbPing,
+      uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
+      memoryMb: Number((process.memoryUsage().rss / (1024 * 1024)).toFixed(1)),
+      ...metrics.snapshot(hub.getConnectionCount()),
+    });
+  }));
 
   // ────────────────────────── Auth (M1) ──────────────────────────
   app.post('/api/auth/signup', async (req: Request, res: Response) => {
@@ -112,6 +148,11 @@ export function createApp(deps: AppDeps) {
       const token = signToken(user);
       res.status(201).json({ token, user });
     } catch (err) {
+      const msg = (err as Error).message || '';
+      if (/unique|duplicate|constraint/i.test(msg)) {
+        res.status(409).json({ error: 'An account with this email already exists.' });
+        return;
+      }
       console.error('[auth:signup]', err);
       res.status(500).json({ error: 'Could not create account.' });
     }
@@ -165,7 +206,7 @@ export function createApp(deps: AppDeps) {
     res.json({ matches });
   });
 
-  app.get('/api/matches/:id', async (req: Request, res: Response) => {
+  app.get('/api/matches/:id', asyncHandler(async (req: Request, res: Response) => {
     const match = await db.getMatch(String(req.params.id));
     if (!match) {
       res.status(404).json({ error: 'Match not found.' });
@@ -177,6 +218,7 @@ export function createApp(deps: AppDeps) {
     res.json({
       match: { ...match, scoreboard: computed.scoreboard },
       scoreboard: computed.scoreboard,
+      momentum: computed.momentum,
       battingCard: computed.battingCard,
       bowlingCard: computed.bowlingCard,
       oversSummary: computed.oversSummary,
@@ -185,7 +227,23 @@ export function createApp(deps: AppDeps) {
       inningsSummaries: summaries,
       recentBalls: cycleBalls.slice(-30).reverse(),
     });
-  });
+  }));
+
+  app.get('/api/matches/:id/players', asyncHandler(async (req: Request, res: Response) => {
+    const match = await db.getMatch(String(req.params.id));
+    if (!match) {
+      res.status(404).json({ error: 'Match not found.' });
+      return;
+    }
+    const cycleBalls = await db.getBallsForCycle(match.id, match.cycle);
+    const computed = computeMatchState(match, cycleBalls);
+    res.json({
+      matchId: match.id,
+      cycle: match.cycle,
+      batters: [...computed.battingCard[1], ...computed.battingCard[2]],
+      bowlers: [...computed.bowlingCard[1], ...computed.bowlingCard[2]],
+    });
+  }));
 
   app.get('/api/matches/:id/balls', async (req: Request, res: Response) => {
     const matchId = String(req.params.id);
@@ -336,6 +394,7 @@ export function createApp(deps: AppDeps) {
     // 2) Hybrid AI moderation (blocks abuse with HTTP 422)
     const mod = await moderateChatMessage(text);
     if (!mod.allowed) {
+      metrics.moderationBlocks += 1;
       await db.insertModerationLog({
         id: crypto.randomUUID(),
         matchId,
@@ -436,6 +495,7 @@ export function createApp(deps: AppDeps) {
     }
     const running = Boolean(req.body?.running);
     await db.updateMatchState(matchId, { simulatorRunning: running });
+    hub.updateMatchMeta(matchId, { simulatorRunning: running });
     res.json({ matchId, simulatorRunning: running });
   });
 

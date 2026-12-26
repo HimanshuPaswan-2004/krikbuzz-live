@@ -237,6 +237,16 @@ export class SqliteDatabase implements Database {
     `);
   }
 
+  async ping(): Promise<{ ok: boolean; latencyMs: number; error?: string }> {
+    const t0 = Date.now();
+    try {
+      this.db.prepare('SELECT 1 AS ok').get();
+      return { ok: true, latencyMs: Date.now() - t0 };
+    } catch (err) {
+      return { ok: false, latencyMs: Date.now() - t0, error: (err as Error).message };
+    }
+  }
+
   async close(): Promise<void> {
     this.db.close();
   }

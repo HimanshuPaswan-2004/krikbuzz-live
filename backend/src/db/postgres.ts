@@ -104,9 +104,15 @@ export class PostgresDatabase implements Database {
     this.pool = new Pool({
       connectionString,
       max: 15,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 10_000,
       ssl: connectionString.includes('localhost') || connectionString.includes('@postgres')
         ? false
         : { rejectUnauthorized: false },
+    });
+    // Prevent idle remote Supabase/Neon disconnects from crashing the Node process
+    this.pool.on('error', (err) => {
+      console.error('[postgres:pool] Idle client error (will reconnect automatically):', err.message);
     });
   }
 
@@ -235,6 +241,16 @@ export class PostgresDatabase implements Database {
         created_at TIMESTAMPTZ NOT NULL
       );
     `);
+  }
+
+  async ping(): Promise<{ ok: boolean; latencyMs: number; error?: string }> {
+    const t0 = Date.now();
+    try {
+      await this.pool.query('SELECT 1');
+      return { ok: true, latencyMs: Date.now() - t0 };
+    } catch (err) {
+      return { ok: false, latencyMs: Date.now() - t0, error: (err as Error).message };
+    }
   }
 
   async close(): Promise<void> {

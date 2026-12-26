@@ -8,6 +8,7 @@ import type {
   InningsScore,
   InningsSummaryRecord,
   LeaderboardEntry,
+  MatchMomentum,
   MatchSummary,
   ModerationLog,
   OverAggregate,
@@ -28,6 +29,7 @@ export type {
   InningsScore,
   InningsSummaryRecord,
   LeaderboardEntry,
+  MatchMomentum,
   MatchSummary,
   ModerationLog,
   OverAggregate,
@@ -41,6 +43,7 @@ export type {
 export interface MatchDetailPayload {
   match: MatchSummary;
   scoreboard: Scoreboard;
+  momentum?: MatchMomentum;
   battingCard: Record<1 | 2, BatterStats[]>;
   bowlingCard: Record<1 | 2, BowlerStats[]>;
   oversSummary: Record<1 | 2, OverAggregate[]>;
@@ -66,11 +69,48 @@ export interface HealthInfo {
   status: string;
   instanceId: string;
   db: string;
+  dbConnected?: boolean;
+  dbLatencyMs?: number;
   redis: string;
   aiProvider: string;
   connectedClients: number;
   demoMatchSeq: number;
   uptimeSeconds: number;
+}
+
+export interface MetricsPayload {
+  instanceId: string;
+  db: string;
+  dbPing: { ok: boolean; latencyMs: number; error?: string };
+  uptimeSeconds: number;
+  memoryMb: number;
+  api: {
+    totalRequests: number;
+    errors4xx: number;
+    errors5xx: number;
+    p50Ms: number;
+    p95Ms: number;
+    maxMs: number;
+    avgMs: number;
+  };
+  ws: {
+    connectionsTotal: number;
+    activeConnections: number;
+    ballsBroadcast: number;
+    replaysFromRam: number;
+    replaysFromDb: number;
+    replayedBallsTotal: number;
+    lastBroadcastFanoutMs: number;
+  };
+  ai: {
+    commentaryLlm: number;
+    commentaryFallback: number;
+    askLlm: number;
+    askFallback: number;
+    askRefused: number;
+    guardrailBlocks: number;
+    moderationBlocks: number;
+  };
 }
 
 export interface ToastMessage {

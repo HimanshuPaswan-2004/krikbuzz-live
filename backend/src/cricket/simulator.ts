@@ -41,6 +41,7 @@ export interface SimulationCallbacks {
     ballsInInnings: BallEvent[];
     scoreboard: Scoreboard;
   }): Promise<InningsSummaryRecord | null>;
+  onInningsStart?(match: MatchRow, scoreboard: Scoreboard): Promise<void>;
   onMatchCycleReset(match: MatchRow, scoreboard: Scoreboard, previousResult: string | null): Promise<void>;
 }
 
@@ -64,7 +65,7 @@ interface CreaseState {
   bowlerIdx: number;
 }
 
-function deriveCreaseState(battingCode: string, bowlingCode: string, innBalls: BallEvent[]): CreaseState {
+export function deriveCreaseState(battingCode: string, bowlingCode: string, innBalls: BallEvent[]): CreaseState {
   const batSquad = getSquadByCode(battingCode).batters;
   const bowlSquad = getSquadByCode(bowlingCode).bowlers;
 
@@ -95,7 +96,12 @@ function deriveCreaseState(battingCode: string, bowlingCode: string, innBalls: B
         else striker = next;
         usedBatters.add(next);
       }
-    } else if (ball.runsOffBat % 2 === 1 || (ball.extraType !== 'none' && ball.extraType !== 'wide' && ball.extraRuns % 2 === 1)) {
+    } else if (
+      ball.runsOffBat % 2 === 1 ||
+      ((ball.extraType === 'bye' || ball.extraType === 'leg_bye') && ball.extraRuns % 2 === 1) ||
+      (ball.extraType === 'wide' && ball.extraRuns > 1 && (ball.extraRuns - 1) % 2 === 1)
+    ) {
+      // Plain no-ball (extraRuns=1, runsOffBat=0) or single wide does NOT rotate strike.
       [striker, nonStriker] = [nonStriker, striker];
     }
 
@@ -282,7 +288,18 @@ export class BallSimulator {
       if (this.pauseTicks === 0 && match.status === 'completed') {
         await this.startNewCycle(match);
       } else if (this.pauseTicks === 0 && match.status === 'innings_break') {
-        await this.db.updateMatchState(match.id, { status: 'live', currentInnings: 2 });
+        const updated: MatchRow = {
+          ...match,
+          status: 'live',
+          currentInnings: 2,
+          updatedAt: new Date().toISOString(),
+        };
+        await this.db.upsertMatch(updated);
+        if (this.callbacks.onInningsStart) {
+          const cycleBalls = await this.db.getBallsForCycle(updated.id, updated.cycle);
+          const computed = computeMatchState(updated, cycleBalls);
+          await this.callbacks.onInningsStart(updated, computed.scoreboard);
+        }
       }
       return;
     }

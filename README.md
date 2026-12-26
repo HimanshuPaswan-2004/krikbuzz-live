@@ -74,12 +74,14 @@ krikbuzz-live/
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/health` | `{ "status": "ok", instanceId, db, redis, aiProvider, demoMatchSeq }` |
+| `GET /api/health` | Pings DB and returns `{ status: "ok" \| "degraded", dbConnected, dbLatencyMs, instanceId, db, redis, aiProvider, demoMatchSeq }` (`503` if DB unreachable) |
+| `GET /api/metrics` | **Admin only**: real API latency (`p50/p95/max`), WS replay counts (RAM vs DB), AI LLM vs fallback, guardrail/moderation blocks, RSS memory |
+| `GET /api/matches/:id/players` | Real batters & bowlers computed from stored cycle deliveries for player comparison |
 | `POST /api/auth/signup` | `{ email, password, name }` → `201 { token, user }` (always assigns `role: "fan"`) |
 | `POST /api/auth/login` | `{ email, password }` → `200 { token, user }` |
 | `GET /api/auth/me` | Bearer token → `{ user }` |
 | `GET /api/matches` | Lists matches with live scoreboard (includes always-live `demo`) |
-| `GET /api/matches/:id` | Full match snapshot, batting/bowling cards, overs summary, FOW, innings summaries |
+| `GET /api/matches/:id` | Full match snapshot, **live match momentum**, batting/bowling cards, overs summary, FOW, innings summaries |
 | `GET /api/matches/:id/balls?since=<seq>` | `{ balls: [...] }` strictly after `seq`, ordered ascending |
 | `WS /ws?matchId=<id>&since=<seq>` | Replays missed balls (`type: "ball"`, increasing `seq`) before live deliveries |
 | `POST /api/matches/:id/predictions` | Auth required: `{ innings, over, bucket }` where bucket is `0-5`, `6-10`, or `11+` |

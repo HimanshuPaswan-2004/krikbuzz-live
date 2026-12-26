@@ -46,6 +46,7 @@ export interface PushSubscriptionRow {
 export interface Database {
   readonly driver: 'sqlite' | 'postgres';
   init(): Promise<void>;
+  ping(): Promise<{ ok: boolean; latencyMs: number; error?: string }>;
   close(): Promise<void>;
 
   // Users

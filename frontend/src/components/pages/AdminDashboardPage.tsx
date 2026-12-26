@@ -13,7 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { api } from '../../lib/api';
-import type { HealthInfo, MatchDetailPayload, ModerationLog, User } from '../../types';
+import type { HealthInfo, MatchDetailPayload, MetricsPayload, ModerationLog, User } from '../../types';
 
 interface AdminDashboardPageProps {
   matchId: string;
@@ -38,16 +38,21 @@ export function AdminDashboardPage({
 }: AdminDashboardPageProps) {
   const [busy, setBusy] = useState(false);
   const [logs, setLogs] = useState<ModerationLog[]>([]);
+  const [sysMetrics, setSysMetrics] = useState<MetricsPayload | null>(null);
   const isAdmin = user?.role === 'admin';
   const running = detail?.match.simulatorRunning ?? true;
 
   const loadLogs = () => {
     if (!isAdmin) return;
     api.moderationLogs(matchId).then((res) => setLogs(res.logs)).catch(() => setLogs([]));
+    api.metrics().then((m) => setSysMetrics(m)).catch(() => setSysMetrics(null));
   };
 
   useEffect(() => {
     loadLogs();
+    if (!isAdmin) return;
+    const t = window.setInterval(loadLogs, 5000);
+    return () => window.clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, matchId]);
 
@@ -246,6 +251,52 @@ export function AdminDashboardPage({
           </div>
         )}
       </section>
+
+      {isAdmin && sysMetrics && (
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-3" aria-label="System performance monitoring">
+          <div className="kb-card rounded-2xl p-5">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+              API Latency &amp; Errors
+            </h3>
+            <p className="mt-2 font-mono-num text-2xl font-extrabold text-slate-900">
+              {sysMetrics.api.p50Ms} <span className="text-xs font-medium text-slate-500">ms p50</span>
+            </p>
+            <div className="mt-2 space-y-1 font-mono-num text-[11px] text-slate-600">
+              <p>p95 / max: <strong>{sysMetrics.api.p95Ms} / {sysMetrics.api.maxMs} ms</strong></p>
+              <p>Requests: <strong>{sysMetrics.api.totalRequests}</strong></p>
+              <p>4xx / 5xx: <strong>{sysMetrics.api.errors4xx} / {sysMetrics.api.errors5xx}</strong></p>
+            </div>
+          </div>
+
+          <div className="kb-card rounded-2xl p-5">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+              WebSocket &amp; Replay Hub
+            </h3>
+            <p className="mt-2 font-mono-num text-2xl font-extrabold text-emerald-700">
+              {sysMetrics.ws.lastBroadcastFanoutMs} <span className="text-xs font-medium text-slate-500">ms fan-out</span>
+            </p>
+            <div className="mt-2 space-y-1 font-mono-num text-[11px] text-slate-600">
+              <p>RAM vs DB replays: <strong>{sysMetrics.ws.replaysFromRam} / {sysMetrics.ws.replaysFromDb}</strong></p>
+              <p>Balls broadcast: <strong>{sysMetrics.ws.ballsBroadcast}</strong></p>
+              <p>RSS / DB ping: <strong>{sysMetrics.memoryMb} MB · {sysMetrics.dbPing.latencyMs}ms</strong></p>
+            </div>
+          </div>
+
+          <div className="kb-card-purple rounded-2xl p-5">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-purple-700">
+              AI &amp; Safety Guardrails
+            </h3>
+            <p className="mt-2 font-mono-num text-2xl font-extrabold text-purple-900">
+              {sysMetrics.ai.commentaryLlm} <span className="text-xs font-medium text-slate-500">LLM lines</span>
+            </p>
+            <div className="mt-2 space-y-1 font-mono-num text-[11px] text-slate-700">
+              <p>Commentary fallback: <strong>{sysMetrics.ai.commentaryFallback}</strong></p>
+              <p>Ask LLM / Fallback / Refused: <strong>{sysMetrics.ai.askLlm} / {sysMetrics.ai.askFallback} / {sysMetrics.ai.askRefused}</strong></p>
+              <p>Guardrail / Mod blocks: <strong>{sysMetrics.ai.guardrailBlocks} / {sysMetrics.ai.moderationBlocks}</strong></p>
+            </div>
+          </div>
+        </section>
+      )}
 
       {isAdmin && (
         <section className="kb-card rounded-2xl p-5">

@@ -121,3 +121,13 @@ If 100,000 fans open the same match simultaneously, here is the exact order thin
 - **`predictions`:** `UNIQUE (user_id, match_id, cycle, innings, over_num)` — database-level guarantee against double predictions even under concurrent race requests.
 - **`users.role`:** Always assigned `'fan'` by `/api/auth/signup`. Admin privileges only exist on server-seeded accounts and are verified on every protected request via `requireAdmin`.
 - **Extras accounting:** Wides and no-balls add runs to the team & over total (`runsOffBat + extraRuns`) while keeping `isLegal = false`, so overs (`Math.floor(legalBalls / 6).legalBalls % 6`) and run rate are exact to the ball.
+
+---
+
+## 6. Production Reliability & Observability Upgrades
+
+- **RAM Snapshot Cache & 250-Ball Ring Buffer (`backend/src/ws/hub.ts`):** Fresh WS connects and recent `?since=<seq>` reconnects serve directly from RAM with single-flight `loadCacheOnce` deduplication — avoiding thundering-herd DB queries against remote PostgreSQL. On `match_cycle` rollover, the ring buffer retains prior cycle balls keyed by monotonic `seq` so cross-cycle reconnects remain zero-DB.
+- **Database Resilience & Real Health Checks:** `PostgresDatabase` attaches `pool.on('error', ...)` so idle remote pooler drops never crash Node. `GET /api/health` executes a real `db.ping()` and returns `503 degraded` on outage. All async routes in Express 4 are wrapped with `asyncHandler`.
+- **Cricket Scoring Edge Cases:** Plain no-balls (`extraRuns=1, runsOffBat=0`) and single wides do **not** rotate strike; odd runs off the bat, odd byes/leg-byes, and `no_ball` with odd runs off the bat do rotate strike. `innings_break → innings 2` broadcasts a fresh snapshot so the RAM cache never drifts.
+- **In-Process Telemetry (`backend/src/metrics.ts` + `GET /api/metrics`):** Admin-only rolling latency percentiles (`p50`, `p95`, `max`), HTTP `4xx/5xx`, WS fan-out duration, RAM vs DB replay counters, LLM vs fallback counters, guardrail blocks, moderation blocks, and RSS memory.
+- **AI Transparency:** Every `AskMatchResponse` includes `generatedAt`, `seqRange`, and `verificationNote`.

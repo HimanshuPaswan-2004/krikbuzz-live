@@ -8,6 +8,7 @@ interface ScoreHeroProps {
   onSelectBall: (ball: BallEvent) => void;
   isOfflineSnapshot: boolean;
   offlineSavedAt: string | null;
+  onReconnectNow?: () => void;
 }
 
 function ballChip(ball: BallEvent): { label: string; cls: string } {
@@ -32,6 +33,7 @@ export function ScoreHero({
   onSelectBall,
   isOfflineSnapshot,
   offlineSavedAt,
+  onReconnectNow,
 }: ScoreHeroProps) {
   const { match, scoreboard: sb } = detail;
   const flashClass =
@@ -58,12 +60,19 @@ export function ScoreHero({
       className={`kb-card overflow-hidden rounded-3xl p-5 sm:p-6 transition-colors ${flashClass}`}
     >
       {isOfflineSnapshot && (
-        <div className="mb-3 flex items-center justify-between rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">
-          <span>Offline PWA mode — showing cached scorecard</span>
-          {offlineSavedAt && (
-            <span className="font-mono-num text-[11px]">
-              {new Date(offlineSavedAt).toLocaleTimeString()}
-            </span>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+          <span>
+            Offline PWA snapshot · last saved seq <strong className="font-mono-num">#{match.lastSeq}</strong>
+            {offlineSavedAt ? ` at ${new Date(offlineSavedAt).toLocaleTimeString()}` : ''}
+          </span>
+          {onReconnectNow && (
+            <button
+              type="button"
+              onClick={onReconnectNow}
+              className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+            >
+              Reconnect Now
+            </button>
           )}
         </div>
       )}

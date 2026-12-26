@@ -11,7 +11,7 @@
     "build:backend": "tsc -p tsconfig.backend.json",
     "build": "npm run build:frontend && npm run build:backend",
     "start": "node dist/backend/backend/src/index.js",
-    "test": "node --import tsx --test backend/tests/engine.test.ts backend/tests/guardrails.test.ts backend/tests/contract.test.ts",
+    "test": "node --import tsx --test backend/tests/engine.test.ts backend/tests/guardrails.test.ts backend/tests/contract.test.ts backend/tests/reliability.test.ts",
     "test:unit": "node --import tsx --test backend/tests/engine.test.ts backend/tests/guardrails.test.ts",
     "test:contract": "node --import tsx --test backend/tests/contract.test.ts",
     "test:load": "tsx backend/src/scripts/loadTest.ts"

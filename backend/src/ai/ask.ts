@@ -2,6 +2,7 @@ import type { AskMatchResponse, BallEvent } from '../../../shared/types.js';
 import { formatOvers } from '../../../shared/types.js';
 import { computeMatchState } from '../cricket/engine.js';
 import type { MatchRow } from '../db/types.js';
+import { metrics } from '../metrics.js';
 import { detectOutOfScopeQuestion, verifyNumericGrounding } from './guardrails.js';
 import { callLlm } from './provider.js';
 
@@ -374,6 +375,7 @@ export async function askTheMatch(
   // Layer 1: Explicit refusal for out-of-scope questions (never guess!)
   const scopeCheck = detectOutOfScopeQuestion(cleanQ);
   if (scopeCheck.outOfScope) {
+    metrics.askRefused += 1;
     return {
       answer: `I can't answer that from the live match data because ${scopeCheck.reason}. Ask me about the current score, top scorer, top wicket-taker, run rate, boundaries, partnerships, or any over bowled so far.`,
       grounded: true,
@@ -383,12 +385,16 @@ export async function askTheMatch(
       citations: [],
       factSummary: [`Guardrail refused: ${scopeCheck.reason}`],
       latencyMs: Date.now() - start,
+      generatedAt: new Date().toISOString(),
+      seqRange: cycleBalls.length ? [cycleBalls[0].seq, cycleBalls[cycleBalls.length - 1].seq] : null,
+      verificationNote: 'Refused by out-of-scope guardrail before calling LLM',
     };
   }
 
   const facts = buildFactsPacket(match, cycleBalls);
   const factsJson = JSON.stringify(facts);
   const citations = cycleBalls.slice(-8).map((b) => b.seq);
+  const seqRange = facts.seqRange;
 
   // Layer 2: Try LLM strictly grounded in computed facts JSON
   const llmReply = await callLlm({
@@ -402,6 +408,7 @@ export async function askTheMatch(
 
   if (llmReply) {
     if (llmReply.toUpperCase().startsWith('CANNOT_ANSWER:')) {
+      metrics.askRefused += 1;
       return {
         answer: llmReply.replace(/^CANNOT_ANSWER:\s*/i, '').trim(),
         grounded: true,
@@ -411,12 +418,16 @@ export async function askTheMatch(
         citations,
         factSummary: ['LLM refused — data unavailable in stored balls'],
         latencyMs: Date.now() - start,
+        generatedAt: new Date().toISOString(),
+        seqRange,
+        verificationNote: 'LLM refused due to insufficient stored match facts',
       };
     }
 
     // Layer 3: Numeric fact-checker rejects ANY hallucinated number
     const verification = verifyNumericGrounding(llmReply, factsJson);
     if (verification.ok) {
+      metrics.askLlm += 1;
       return {
         answer: llmReply,
         grounded: true,
@@ -426,16 +437,22 @@ export async function askTheMatch(
         citations,
         factSummary: [
           facts.currentScore,
-          facts.seqRange ? `Verified against seq #${facts.seqRange[0]}–#${facts.seqRange[1]}` : 'No balls yet',
+          seqRange ? `Verified against seq #${seqRange[0]}–#${seqRange[1]}` : 'No balls yet',
         ],
         latencyMs: Date.now() - start,
+        generatedAt: new Date().toISOString(),
+        seqRange,
+        verificationNote: 'All numbers verified against stored match-facts JSON',
       };
     }
+    metrics.guardrailBlocks += 1;
     console.warn('[ai:ask] Blocked ungrounded numbers from LLM:', verification.ungroundedNumbers);
   }
 
   // Deterministic grounded fallback (also used when no LLM key is configured)
   const fallback = deterministicAnswer(cleanQ, match, cycleBalls, facts);
+  if (fallback.refused) metrics.askRefused += 1;
+  else metrics.askFallback += 1;
   return {
     answer: fallback.answer,
     grounded: true,
@@ -445,5 +462,10 @@ export async function askTheMatch(
     citations: fallback.citations,
     factSummary: fallback.factSummary,
     latencyMs: Date.now() - start,
+    generatedAt: new Date().toISOString(),
+    seqRange,
+    verificationNote: fallback.refused
+      ? 'Refused — question outside stored match data'
+      : 'Computed directly from stored ball-by-ball records',
   };
 }

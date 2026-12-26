@@ -242,6 +242,21 @@ export interface AskMatchResponse {
   citations: number[];
   factSummary: string[];
   latencyMs: number;
+  generatedAt?: string;
+  seqRange?: [number, number] | null;
+  verificationNote?: string;
+}
+
+export interface MatchMomentum {
+  phase: 'Powerplay' | 'Middle' | 'Death';
+  recentRunRate: number;
+  overallRunRate: number;
+  delta: number;
+  trend: 'surging' | 'steady' | 'pressure';
+  boundaryPercent: number;
+  dotPercent: number;
+  recentWickets: number;
+  label: string;
 }
 
 export interface ModerationLog {

@@ -5,6 +5,7 @@ import type {
   BowlerStats,
   FallOfWicket,
   InningsScore,
+  MatchMomentum,
   OverAggregate,
   Scoreboard,
 } from '../../../shared/types.js';
@@ -12,11 +13,94 @@ import type { MatchRow } from '../db/types.js';
 
 export interface ComputedMatchState {
   scoreboard: Scoreboard;
+  momentum: MatchMomentum;
   battingCard: Record<1 | 2, BatterStats[]>;
   bowlingCard: Record<1 | 2, BowlerStats[]>;
   oversSummary: Record<1 | 2, OverAggregate[]>;
   fallOfWickets: Record<1 | 2, FallOfWicket[]>;
   inningsTotals: Record<1 | 2, InningsScore | null>;
+}
+
+/**
+ * Deterministic rolling match-momentum analytics over the last 12 legal deliveries
+ * (2 overs) vs the current innings run rate.
+ */
+export function computeMatchMomentum(
+  innBalls: BallEvent[],
+  maxOvers: number,
+  overallRunRate: number,
+): MatchMomentum {
+  const legalCount = innBalls.filter((b) => b.isLegal).length;
+  const currentOver = Math.floor(legalCount / 6) + 1;
+  const phase: MatchMomentum['phase'] =
+    currentOver <= Math.max(2, Math.round(maxOvers * 0.3))
+      ? 'Powerplay'
+      : currentOver > Math.max(1, maxOvers - Math.max(2, Math.round(maxOvers * 0.3)))
+        ? 'Death'
+        : 'Middle';
+
+  if (innBalls.length === 0) {
+    return {
+      phase,
+      recentRunRate: 0,
+      overallRunRate: 0,
+      delta: 0,
+      trend: 'steady',
+      boundaryPercent: 0,
+      dotPercent: 0,
+      recentWickets: 0,
+      label: 'Awaiting first ball',
+    };
+  }
+
+  // Take trailing window covering last 12 legal balls (including extras in that span)
+  let legalSeen = 0;
+  let startIdx = innBalls.length;
+  for (let i = innBalls.length - 1; i >= 0; i--) {
+    startIdx = i;
+    if (innBalls[i].isLegal) {
+      legalSeen += 1;
+      if (legalSeen >= 12) break;
+    }
+  }
+  const windowBalls = innBalls.slice(startIdx);
+  const windowRuns = windowBalls.reduce((s, b) => s + b.totalRuns, 0);
+  const windowLegal = windowBalls.filter((b) => b.isLegal).length;
+  const recentWickets = windowBalls.filter((b) => b.isWicket).length;
+  const recentRunRate = windowLegal > 0 ? Number(((windowRuns / windowLegal) * 6).toFixed(2)) : 0;
+  const delta = Number((recentRunRate - overallRunRate).toFixed(2));
+
+  const totalBoundaries = innBalls.filter((b) => b.runsOffBat === 4 || b.runsOffBat === 6).length;
+  const totalDots = innBalls.filter((b) => b.isLegal && b.totalRuns === 0).length;
+  const boundaryPercent = legalCount > 0 ? Math.round((totalBoundaries / legalCount) * 100) : 0;
+  const dotPercent = legalCount > 0 ? Math.round((totalDots / legalCount) * 100) : 0;
+
+  let trend: MatchMomentum['trend'] = 'steady';
+  let label = 'Steady tempo';
+  if (recentWickets >= 2 && delta <= 0) {
+    trend = 'pressure';
+    label = `Bowling surge (${recentWickets} wkts in last ${windowLegal}b)`;
+  } else if (delta >= 1.5 && recentWickets <= 1) {
+    trend = 'surging';
+    label = `Batting surge (+${delta.toFixed(1)} above CRR)`;
+  } else if (delta <= -1.5) {
+    trend = 'pressure';
+    label = `Squeezed (${delta.toFixed(1)} below CRR)`;
+  } else if (recentWickets === 1) {
+    label = `Balanced · ${recentWickets} recent wicket`;
+  }
+
+  return {
+    phase,
+    recentRunRate,
+    overallRunRate,
+    delta,
+    trend,
+    boundaryPercent,
+    dotPercent,
+    recentWickets,
+    label,
+  };
 }
 
 function ballLabel(ball: BallEvent): string {
@@ -366,8 +450,12 @@ export function computeMatchState(match: MatchRow, ballsForCycle: BallEvent[]): 
     resultText: match.resultText,
   };
 
+  const activeInnBalls = match.currentInnings === 1 ? inn1Balls : inn2Balls;
+  const momentum = computeMatchMomentum(activeInnBalls, match.maxOvers, active.summary.runRate);
+
   return {
     scoreboard,
+    momentum,
     battingCard: { 1: inn1.batters, 2: inn2.batters },
     bowlingCard: { 1: inn1.bowlers, 2: inn2.bowlers },
     oversSummary: { 1: inn1.overs, 2: inn2.overs },

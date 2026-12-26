@@ -208,6 +208,11 @@ export function AskAiTab({ matchId, summaries, fullPage = false }: AskAiTabProps
                             seq #{t.response.citations[0]}–#{t.response.citations[t.response.citations.length - 1]}
                           </span>
                         )}
+                        {t.response.generatedAt && (
+                          <span className="font-mono-num text-slate-400">
+                            {new Date(t.response.generatedAt).toLocaleTimeString()}
+                          </span>
+                        )}
                         <span className="font-mono-num text-slate-400">{t.response.latencyMs}ms</span>
                       </div>
                       <button
@@ -219,6 +224,12 @@ export function AskAiTab({ matchId, summaries, fullPage = false }: AskAiTabProps
                         <Volume2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
+                    {t.response.verificationNote && (
+                      <p className="mt-1.5 text-[10px] text-slate-500">
+                        Source: {t.response.verificationNote}
+                        {t.response.seqRange ? ` (cycle range #${t.response.seqRange[0]}–#${t.response.seqRange[1]})` : ''}
+                      </p>
+                    )}
                   </div>
                 </div>
               )}

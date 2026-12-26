@@ -7,6 +7,7 @@ import { hashPassword } from './auth.js';
 import { config } from './config.js';
 import { BallSimulator } from './cricket/simulator.js';
 import { createDatabase } from './db/index.js';
+import { metrics } from './metrics.js';
 import { PushNotificationService } from './push.js';
 import { MatchWsHub } from './ws/hub.js';
 
@@ -26,6 +27,7 @@ export async function startServer(options?: {
   simulatorIntervalMs?: number;
 }): Promise<ServerInstance> {
   const startedAt = Date.now();
+  let closing = false;
   const db = createDatabase(options?.databaseUrl ?? config.databaseUrl, options?.sqlitePath ?? config.sqlitePath);
   await db.init();
 
@@ -64,7 +66,11 @@ export async function startServer(options?: {
         // 2) Fire-and-forget AI commentary (M6a: NEVER blocks live feed)
         void generateBallCommentary(ball)
           .then(async ({ commentary, source }) => {
+            if (closing) return;
+            if (source === 'llm') metrics.commentaryLlm += 1;
+            else metrics.commentaryFallback += 1;
             await db.updateBallCommentary(ball.matchId, ball.seq, commentary, source);
+            if (closing) return;
             await hub.broadcast(ball.matchId, {
               type: 'commentary',
               matchId: ball.matchId,
@@ -73,7 +79,9 @@ export async function startServer(options?: {
               source,
             });
           })
-          .catch((err) => console.error('[ai:commentary]', (err as Error).message));
+          .catch((err) => {
+            if (!closing) console.error('[ai:commentary]', (err as Error).message);
+          });
 
         // 3) Fire-and-forget Web Push on wickets (Bonus)
         if (ball.isWicket) {
@@ -103,6 +111,22 @@ export async function startServer(options?: {
           console.error('[ai:summary]', (err as Error).message);
           return null;
         }
+      },
+
+      async onInningsStart(match, scoreboard) {
+        hub.updateMatchMeta(match.id, {
+          status: match.status,
+          currentInnings: match.currentInnings,
+          target: match.target,
+          scoreboard,
+        });
+        await hub.broadcast(match.id, {
+          type: 'snapshot',
+          match: { ...match, scoreboard },
+          lastSeq: match.lastSeq,
+          instanceId: hub.instanceId,
+          serverTime: Date.now(),
+        });
       },
 
       async onMatchCycleReset(match, scoreboard, previousResult) {
@@ -139,6 +163,7 @@ export async function startServer(options?: {
     hub,
     simulator,
     async close() {
+      closing = true;
       simulator.stop();
       await hub.close();
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));

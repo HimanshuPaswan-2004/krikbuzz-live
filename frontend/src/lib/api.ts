@@ -6,6 +6,7 @@ import type {
   LeaderboardEntry,
   MatchDetailPayload,
   MatchSummary,
+  MetricsPayload,
   ModerationLog,
   PredictionBucket,
   PredictionRecord,
@@ -59,6 +60,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   health: () => request<HealthInfo>('/api/health'),
+  metrics: () => request<MetricsPayload>('/api/metrics'),
   signup: (email: string, password: string, name: string) =>
     request<{ token: string; user: User }>('/api/auth/signup', {
       method: 'POST',

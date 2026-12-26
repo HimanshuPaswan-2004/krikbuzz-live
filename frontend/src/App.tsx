@@ -248,6 +248,7 @@ export default function App() {
                 flashKind={stream.flashKind}
                 isOfflineSnapshot={stream.isOfflineSnapshot}
                 offlineSavedAt={stream.offlineSavedAt}
+                onReconnectNow={stream.reconnectNow}
                 onSelectBall={(b) => {
                   setHighlightedSeq(b.seq);
                   setLiveSubTab('feed');

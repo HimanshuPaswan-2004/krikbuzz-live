@@ -5,6 +5,7 @@ import type { BallEvent, MatchSummary, Scoreboard, WsServerMessage } from '../..
 import { config } from '../config.js';
 import { computeMatchState } from '../cricket/engine.js';
 import type { Database } from '../db/types.js';
+import { metrics } from '../metrics.js';
 import { RedisPubSubBridge } from './redis.js';
 
 interface ClientConn {
@@ -144,6 +145,7 @@ export class MatchWsHub {
 
     const room = this.getRoom(matchId);
     room.add(client);
+    metrics.connectionsTotal += 1;
 
     ws.on('pong', () => {
       client.isAlive = true;
@@ -184,9 +186,12 @@ export class MatchWsHub {
           (oldestInRing !== undefined && sinceSeq >= oldestInRing - 1);
         if (canServeFromRam) {
           missed = cache.ring.filter((b) => b.seq > sinceSeq);
+          metrics.replaysFromRam += 1;
         } else {
           missed = await this.db.getBallsSince(matchId, sinceSeq);
+          metrics.replaysFromDb += 1;
         }
+        metrics.replayedBallsTotal += missed.length;
       }
 
       this.sendRaw(ws, {
@@ -278,8 +283,23 @@ export class MatchWsHub {
         lastSeq: cache.lastSeq,
         scoreboard: msg.scoreboard,
       };
-      cache.ring = [];
+      // Keep monotonic ring buffer intact across cycles so cross-cycle reconnects stay zero-DB!
+    } else if (msg.type === 'snapshot') {
+      cache.match = msg.match;
+      cache.scoreboard = msg.match.scoreboard;
+      cache.lastSeq = Math.max(cache.lastSeq, msg.lastSeq);
     }
+  }
+
+  public updateMatchMeta(matchId: string, patch: Partial<Pick<MatchSummary, 'simulatorRunning' | 'status' | 'currentInnings' | 'target'>> & { scoreboard?: Scoreboard }): void {
+    const cache = this.caches.get(matchId);
+    if (!cache) return;
+    cache.match = {
+      ...cache.match,
+      ...patch,
+      scoreboard: patch.scoreboard ?? cache.scoreboard,
+    };
+    if (patch.scoreboard) cache.scoreboard = patch.scoreboard;
   }
 
   private deliverLocal(matchId: string, msg: WsServerMessage): void {
@@ -287,6 +307,7 @@ export class MatchWsHub {
     const room = this.rooms.get(matchId);
     if (!room || room.size === 0) return;
 
+    const t0 = performance.now();
     const encoded = JSON.stringify(msg);
     for (const client of room) {
       if (client.ws.readyState !== WebSocket.OPEN) {
@@ -302,6 +323,10 @@ export class MatchWsHub {
         client.lastSentSeq = msg.seq;
       }
       client.ws.send(encoded);
+    }
+    if (msg.type === 'ball') {
+      metrics.ballsBroadcast += 1;
+      metrics.lastBroadcastFanoutMs = performance.now() - t0;
     }
   }
 

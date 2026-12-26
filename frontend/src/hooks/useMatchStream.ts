@@ -380,6 +380,14 @@ export function useMatchStream(matchId: string, user: User | null, soundEnabled:
     [connectWs, pushToast],
   );
 
+  const reconnectNow = useCallback(() => {
+    manualDropRef.current = false;
+    setDropCountdown(0);
+    connectWs();
+    void refreshDetail();
+    void refreshSideData();
+  }, [connectWs, refreshDetail, refreshSideData]);
+
   return {
     detail,
     balls,
@@ -403,6 +411,7 @@ export function useMatchStream(matchId: string, user: User | null, soundEnabled:
     dropCountdown,
     pushToast,
     simulateNetworkDrop,
+    reconnectNow,
     refreshDetail,
     refreshSideData,
     refreshMyPredictions,
