@@ -87,9 +87,9 @@ export async function generateBallCommentary(ball: BallEvent): Promise<{
     system:
       'You are a concise cricket commentator. Write EXACTLY ONE lively sentence (max 22 words) describing this delivery. Use ONLY the provided JSON facts. Do NOT invent any scores, averages, distances, speeds, or player history.',
     user: `Ball facts: ${factsText}`,
-    maxTokens: 70,
+    maxTokens: 120,
     temperature: 0.4,
-    timeoutMs: 3000,
+    timeoutMs: 8000,
   });
 
   if (llmText) {

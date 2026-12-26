@@ -16,10 +16,13 @@ export async function callLlm(opts: LlmOptions): Promise<string | null> {
 
   try {
     if (config.aiProvider === 'gemini' && config.geminiApiKey) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${config.geminiModel}:generateContent?key=${config.geminiApiKey}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${config.geminiModel}:generateContent`;
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': config.geminiApiKey,
+        },
         signal: controller.signal,
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: opts.system }] },

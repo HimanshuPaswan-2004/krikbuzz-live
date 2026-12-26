@@ -391,9 +391,9 @@ export async function askTheMatch(
     system:
       'You are Krikbuzz AI, a strict cricket data assistant. Answer ONLY using the JSON match facts provided. NEVER invent, estimate, or alter any number or player name. If the facts do not contain the answer, reply starting with "CANNOT_ANSWER:" and explain briefly. Keep answers under 3 sentences.',
     user: `Match facts:\n${factsJson}\n\nQuestion: ${cleanQ}`,
-    maxTokens: 160,
+    maxTokens: 200,
     temperature: 0.1,
-    timeoutMs: 4500,
+    timeoutMs: 9000,
   });
 
   if (llmReply) {
