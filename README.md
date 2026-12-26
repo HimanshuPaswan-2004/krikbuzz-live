@@ -1,0 +1,111 @@
+# Krikbuzz Live — Real-Time AI Cricket Match Centre
+
+A mobile-first, broadcast-grade cricket match centre engineered for **sub-second WebSocket fan-out**, **race-free reconnect replay**, **grounded anti-hallucination AI**, **over predictions with live leaderboard**, **AI-moderated fan chat**, and **all 3 bonus features working out of the box** (Web Push wicket alerts, Offline PWA scorecard, and Voice "Ask the match").
+
+## What Makes This Stand Out
+
+1. **Zero-Gap Reconnect Replay (Demoable Right in the Header!)** — Click **Test Replay** to intentionally drop the WebSocket for 8 seconds while the live match continues, then watch the client reconnect with `?since=<lastSeq>` and replay every missed delivery in strict ascending order before switching back to live.
+2. **3-Layer Anti-Hallucination AI** — Every LLM answer and commentary line is constrained to a deterministic match-facts packet, checked by a numeric fact verifier (`server/src/ai/guardrails.ts`), and paired with explicit source-ball sequence citations (`seq #12–#19`) and safe refusals for career/weather/trivia questions.
+3. **Always-Monotonic Sequence Numbers Across Loops** — When the always-live `demo` T10 match finishes both innings and loops into a new cycle, `seq` keeps incrementing forever (`240 → 241`) so reconnecting clients and tests never see a backwards jump.
+4. **Broadcast Visual Telemetry** — Pure-SVG **Win Probability Tug-of-War**, **Manhattan Over Chart**, **Wagon-Wheel Shot Radar**, clickable last-12-balls timeline, subtle Web Audio chimes (press `M`), and keyboard shortcuts (`1–5`).
+5. **Dual-Engine Persistence** — Zero-config persistent SQLite (`node:sqlite`) locally; set `DATABASE_URL` to switch seamlessly to PostgreSQL (`pg`).
+6. **G1 Multi-Instance Scale Ready** — Optional Redis Pub/Sub bridge (`REDIS_URL`) + `docker-compose.yml` running **2 app nodes** behind Nginx.
+7. **G2 AI Innings Summary** — Automatically generates and broadcasts 3 grounded highlights when each innings finishes.
+8. **All 3 Bonus Features Included** — Web Push notifications on wickets (`sw.js` + `web-push`), offline-ready PWA scorecard (caches shell + live snapshot), and Voice "Ask the match" (`Web Speech API` + speech synthesis).
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | React 19, Vite 6, TypeScript, Tailwind CSS v4, Lucide Icons, PWA Service Worker |
+| Backend | Node.js 24, Express 4, `ws` WebSockets, TypeScript |
+| Database | PostgreSQL (`pg`) in production, `node:sqlite` zero-setup fallback locally |
+| Realtime Scale (G1) | Redis Pub/Sub (`redis`) + Nginx `ip_hash` WebSocket load balancer |
+| AI | Gemini / Groq / OpenRouter provider adapter + deterministic grounded fallback + numeric fact verifier |
+| Auth | `scrypt` per-user salted hashes (`timingSafeEqual`) + HS256 JWT Bearer auth |
+| Testing | Node native test runner (`node:test`) unit + end-to-end contract tests + 50-client WS load verifier |
+
+---
+
+## Required API & WebSocket Contract
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/health` | `{ "status": "ok", instanceId, db, redis, aiProvider, demoMatchSeq }` |
+| `POST /api/auth/signup` | `{ email, password, name }` → `201 { token, user }` (always assigns `role: "fan"`) |
+| `POST /api/auth/login` | `{ email, password }` → `200 { token, user }` |
+| `GET /api/auth/me` | Bearer token → `{ user }` |
+| `GET /api/matches` | Lists matches with live scoreboard (includes always-live `demo`) |
+| `GET /api/matches/:id` | Full match snapshot, batting/bowling cards, overs summary, FOW, innings summaries |
+| `GET /api/matches/:id/balls?since=<seq>` | `{ balls: [...] }` strictly after `seq`, ordered ascending |
+| `WS /ws?matchId=<id>&since=<seq>` | Replays missed balls (`type: "ball"`, increasing `seq`) before live deliveries |
+| `POST /api/matches/:id/predictions` | Auth required: `{ innings, over, bucket }` where bucket is `0-5`, `6-10`, or `11+` |
+| `GET /api/matches/:id/leaderboard` | Ranked fans (10 exact, 3 adjacent, 0 wrong) |
+| `POST /api/matches/:id/chat` | Auth required: `{ text }`, rate-limited **5 msgs / 10s** (`429`), AI-moderated (`422`) |
+| `POST /api/matches/:id/ask` | `{ question }` → `{ answer, grounded, verified, refused, citations, factSummary }` |
+| `POST /api/matches/:id/simulate` | **Admin only** (`401` unauth, `403` fan): triggers one delivery (optional overrides) |
+| `GET /api/push/public-key` & `POST /api/push/subscribe` | Web Push VAPID wicket notifications |
+
+---
+
+## Quick Start (Local)
+
+```bash
+npm install
+npm run build
+npm start
+```
+
+Open `http://localhost:3000`. The app serves **both** the React PWA and Express/WebSocket server on the same origin with zero Docker or database setup required!
+
+### Development Mode (Hot Reload)
+
+```bash
+# Terminal 1 (API + WS on :3000)
+npm run dev:server
+
+# Terminal 2 (Vite SPA on :5173 with /api + /ws proxy)
+npm run dev:client
+```
+
+### Multi-Instance G1 Mode (2 Nodes + Redis + Postgres)
+
+```bash
+docker compose up --build
+```
+
+Open `http://localhost:8080`. `app-1` runs the ball simulator, publishes every ball to Redis Pub/Sub, and `app-2` fans out to its connected fans in milliseconds.
+
+---
+
+## Environment Variables
+
+Copy `.env.example` to `.env`:
+
+- `PORT` (default `3000`)
+- `JWT_SECRET` (required strong secret in production)
+- `ADMIN_EMAIL` / `ADMIN_PASSWORD` (seeded admin account; public signup cannot become admin)
+- `DATABASE_URL` (optional Postgres URL; leave empty for SQLite at `data/krikbuzz.db`)
+- `REDIS_URL` (optional Redis URL for G1 multi-instance WebSocket fan-out)
+- `SIMULATOR_INTERVAL_MS` (default `2600`, always < 3s)
+- `AI_PROVIDER` (`gemini` | `groq` | `openrouter` | `none`) + corresponding API key
+- `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` (optional; auto-generated if omitted)
+
+---
+
+## Verification & Tests
+
+```bash
+# Unit tests (cricket engine, scoring, AI guardrails, EN/Hinglish moderation)
+# + Full end-to-end HTTP & WS contract tests
+npm test
+
+# 50-concurrent-WebSocket-client fan-out & latency benchmark
+npm run test:load -- http://localhost:3000
+```
+
+## Deployment (Render / Railway / Fly.io)
+
+Use the included [`Dockerfile`](./Dockerfile) and [`render.yaml`](./render.yaml). A single persistent Node container hosts the REST API, `/ws` WebSocket server, always-live ball simulator, and static React PWA — avoiding serverless WebSocket timeouts. Attach a free PostgreSQL database (Neon/Supabase/Render) via `DATABASE_URL` for durable production persistence across restarts.
