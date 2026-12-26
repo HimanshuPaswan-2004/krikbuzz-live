@@ -14,6 +14,23 @@ import type {
 } from '../types';
 
 const TOKEN_KEY = 'krikbuzz_token';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+
+export function getWsBaseUrl(): string {
+  const explicit = (import.meta.env.VITE_WS_URL || '').trim().replace(/\/+$/, '');
+  if (explicit) return explicit;
+  if (API_BASE) {
+    try {
+      const parsed = new URL(API_BASE);
+      const wsProto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${wsProto}//${parsed.host}/ws`;
+    } catch {
+      // fall through to same-origin default
+    }
+  }
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}/ws`;
+}
 
 export function getStoredToken(): string | null {
   try {
@@ -50,7 +67,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(path, { ...init, headers });
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
     throw new ApiError(res.status, String(data.error || `Request failed (${res.status})`), data);

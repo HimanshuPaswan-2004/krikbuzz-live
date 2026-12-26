@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../lib/api';
+import { api, getWsBaseUrl } from '../lib/api';
 import { loadOfflineSnapshot, saveOfflineSnapshot } from '../lib/offline';
 import { playBallChime } from '../lib/sound';
 import type {
@@ -167,9 +167,8 @@ export function useMatchStream(matchId: string, user: User | null, soundEnabled:
     }
 
     cleanupSocket();
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const sinceParam = lastSeqRef.current > 0 ? `&since=${lastSeqRef.current}` : '';
-    const url = `${proto}//${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}${sinceParam}`;
+    const url = `${getWsBaseUrl()}?matchId=${encodeURIComponent(matchId)}${sinceParam}`;
     const ws = new WebSocket(url);
     wsRef.current = ws;
     replayedBufferRef.current = [];
