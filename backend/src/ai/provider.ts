@@ -8,6 +8,16 @@ export interface LlmOptions {
   timeoutMs?: number;
 }
 
+let lastWarnAt = 0;
+
+function warnOnce(tag: string, message: string): void {
+  const now = Date.now();
+  if (now - lastWarnAt > 30_000) {
+    lastWarnAt = now;
+    console.warn(`[ai:${tag}] ${message} — using grounded fallback.`);
+  }
+}
+
 export async function callLlm(opts: LlmOptions): Promise<string | null> {
   if (config.aiProvider === 'none') return null;
 
@@ -33,7 +43,10 @@ export async function callLlm(opts: LlmOptions): Promise<string | null> {
           },
         }),
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        warnOnce('gemini', `HTTP ${res.status} on model ${config.geminiModel}`);
+        return null;
+      }
       const data = (await res.json()) as {
         candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
       };
@@ -68,7 +81,10 @@ export async function callLlm(opts: LlmOptions): Promise<string | null> {
           temperature: opts.temperature ?? 0.25,
         }),
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        warnOnce(config.aiProvider, `HTTP ${res.status} on model ${model}`);
+        return null;
+      }
       const data = (await res.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };

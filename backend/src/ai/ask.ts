@@ -143,6 +143,10 @@ function buildFactsPacket(match: MatchRow, cycleBalls: BallEvent[]): MatchFactsP
   };
 }
 
+function plural(n: number, singular: string, pluralWord = `${singular}s`): string {
+  return `${n} ${n === 1 ? singular : pluralWord}`;
+}
+
 function deterministicAnswer(
   question: string,
   match: MatchRow,
@@ -178,7 +182,7 @@ function deterministicAnswer(
     const pieces: string[] = [];
     if (matchedBatter) {
       pieces.push(
-        `${matchedBatter.name} (${matchedBatter.team}): ${matchedBatter.runs} runs off ${matchedBatter.balls} balls (${matchedBatter.fours} fours, ${matchedBatter.sixes} sixes, SR ${matchedBatter.strikeRate})${matchedBatter.out ? ` — ${matchedBatter.dismissal}` : ' — not out'}.`,
+        `${matchedBatter.name} (${matchedBatter.team}): ${plural(matchedBatter.runs, 'run')} off ${plural(matchedBatter.balls, 'ball')} (${plural(matchedBatter.fours, 'four')}, ${plural(matchedBatter.sixes, 'six', 'sixes')}, SR ${matchedBatter.strikeRate})${matchedBatter.out ? ` — ${matchedBatter.dismissal}` : ' — not out'}.`,
       );
     }
     if (matchedBowler) {
@@ -231,7 +235,7 @@ function deterministicAnswer(
     const runner = facts.topScorers[1];
     const extra = runner ? ` Next is ${runner.name} with ${runner.runs} (${runner.balls}b).` : '';
     return {
-      answer: `${top.name} (${top.team}) is the top scorer with ${top.runs} runs off ${top.balls} balls (${top.fours} fours, ${top.sixes} sixes, SR ${top.sr}).${extra}`,
+      answer: `${top.name} (${top.team}) is the top scorer with ${plural(top.runs, 'run')} off ${plural(top.balls, 'ball')} (${plural(top.fours, 'four')}, ${plural(top.sixes, 'six', 'sixes')}, SR ${top.sr}).${extra}`,
       refused: false,
       citations: seqTail,
       factSummary: [`${top.name}: ${top.runs} (${top.balls})`, `SR: ${top.sr}`],

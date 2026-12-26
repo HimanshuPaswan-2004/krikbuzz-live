@@ -29,7 +29,7 @@ export async function generateInningsSummary(
   const seqEnd = ballsInInnings[ballsInInnings.length - 1]?.seq ?? 0;
 
   const h1 = batters[0]
-    ? `${batters[0].name} led the batting with ${batters[0].runs} off ${batters[0].balls} balls (${batters[0].fours} fours, ${batters[0].sixes} sixes).`
+    ? `${batters[0].name} led the batting with ${batters[0].runs} off ${batters[0].balls} ball${batters[0].balls === 1 ? '' : 's'} (${batters[0].fours} four${batters[0].fours === 1 ? '' : 's'}, ${batters[0].sixes} six${batters[0].sixes === 1 ? '' : 'es'}).`
     : `${battingTeam} finished on ${scoreLine}.`;
   const h2 = bowlers[0]
     ? `${bowlers[0].name} stood out with the ball: ${bowlers[0].wickets}/${bowlers[0].runs} in ${bowlers[0].overs} overs (econ ${bowlers[0].economy}).`
