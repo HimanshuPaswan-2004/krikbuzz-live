@@ -68,6 +68,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new ApiError(
+      res.status,
+      `API at ${API_BASE || window.location.origin}${path} returned non-JSON (${contentType || 'unknown'}). Configure VITE_API_BASE_URL to your backend HTTPS origin and redeploy.`,
+    );
+  }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
     throw new ApiError(res.status, String(data.error || `Request failed (${res.status})`), data);

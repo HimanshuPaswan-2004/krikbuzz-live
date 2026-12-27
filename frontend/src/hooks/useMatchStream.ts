@@ -67,6 +67,9 @@ export function useMatchStream(matchId: string, user: User | null, soundEnabled:
   const refreshDetail = useCallback(async () => {
     try {
       const data = await api.getMatch(matchId);
+      if (!data?.match || !data?.scoreboard) {
+        throw new Error('Backend returned an invalid match payload. Verify VITE_API_BASE_URL.');
+      }
       setDetail(data);
       setSummaries(data.inningsSummaries || []);
       saveOfflineSnapshot(data);
