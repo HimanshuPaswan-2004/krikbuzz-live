@@ -1,20 +1,20 @@
 {
-  "environment": "LOCAL",
-  "startedAt": "2026-12-26T13:35:18.982Z",
-  "finishedAt": "2026-12-26T13:35:33.719Z",
-  "target": "ws://127.0.0.1:3000/ws?matchId=demo",
+  "environment": "PUBLIC_REMOTE",
+  "startedAt": "2026-12-27T08:51:10.802Z",
+  "finishedAt": "2026-12-27T08:51:26.563Z",
+  "target": "wss://43.204.231.44.nip.io/ws?matchId=demo",
   "healthCheck": "HTTP 200 (ok)",
   "config": {
-    "baseUrl": "http://127.0.0.1:3000",
-    "wsUrl": "ws://127.0.0.1:3000/ws?matchId=demo",
+    "baseUrl": "https://43.204.231.44.nip.io",
+    "wsUrl": "wss://43.204.231.44.nip.io/ws?matchId=demo",
     "clients": 50,
-    "durationSec": 14,
+    "durationSec": 15,
     "reconnectPct": 20,
     "mode": "churn"
   },
   "methodology": {
     "localElapsedTiming": "performance.now() monotonic high-resolution clock",
-    "crossMachineCaveat": "Clock delta is valid only because client & server share localhost clock.",
+    "crossMachineCaveat": "Clock delta omitted for cross-machine target; rely on Ping/Pong RTT and fan-out spread.",
     "serverFanoutSource": "Not queried (set ADMIN_TOKEN env var to include)"
   },
   "summary": {
@@ -25,7 +25,7 @@
     "reconnectAttempted": 10,
     "reconnectSucceeded": 10,
     "reconnectSuccessRatePct": 100,
-    "totalBallsReceived": 300,
+    "totalBallsReceived": 250,
     "sequenceGaps": 0,
     "duplicateEvents": 0,
     "totalErrors": 0,
@@ -35,31 +35,25 @@
   "latenciesMs": {
     "connectionEstablish": {
       "samples": 50,
-      "p50": 19.26,
-      "p95": 20.53,
-      "p99": 20.73,
-      "max": 20.73
+      "p50": 209.58,
+      "p95": 221.15,
+      "p99": 229.65,
+      "max": 229.65
     },
     "wsPingPongRtt": {
       "samples": 60,
-      "p50": 3.15,
-      "p95": 6.78,
-      "p99": 8.03,
-      "max": 8.03
+      "p50": 19.83,
+      "p95": 21.59,
+      "p99": 22.92,
+      "max": 22.92
     },
     "ballFanoutSpread": {
-      "samples": 290,
-      "p50": 1.45,
-      "p95": 3.12,
-      "p99": 3.41,
-      "max": 3.5
+      "samples": 235,
+      "p50": 7.95,
+      "p95": 15.38,
+      "p99": 16.64,
+      "max": 17.22
     },
-    "sameHostClockDelta": {
-      "samples": 296,
-      "p50": 5,
-      "p95": 7,
-      "p99": 7,
-      "max": 7
-    }
+    "sameHostClockDelta": null
   }
 }
