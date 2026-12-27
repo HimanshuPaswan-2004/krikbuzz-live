@@ -2,7 +2,22 @@
 
 A mobile-first, real-time cricket match centre engineered for **sub-second WebSocket fan-out**, **race-free reconnect replay**, **grounded anti-hallucination AI** (`Gemini → Groq → Deterministic`), **over predictions with live leaderboard**, **AI-moderated fan chat**, **Offline PWA scorecard**, **Web Push wicket alerts**, and **Voice "Ask the Match"**.
 
-> **Status Disclosure:** All features below are **implemented and verified locally** against Supabase PostgreSQL 17.12 (with automated suites + local 50-client WebSocket churn benchmark). Public production deployment (**Vercel + AWS EC2 + Nginx + Certbot SSL + Supabase**) is **planned and not yet completed**.
+## Live Deployment Links
+
+- **Live Frontend (Vercel HTTPS):** https://krikbuzz-live-ph49.vercel.app
+- **Live Backend Health (AWS EC2 HTTPS/WSS):** https://43.204.231.44.nip.io/api/health
+- **GitHub Repository (Public):** https://github.com/HimanshuPaswan-2004/krikbuzz-live
+
+## Test Logins (Hackathon Evaluation)
+
+| Role | Email | Password | Permissions |
+| --- | --- | --- | --- |
+| **Admin (Demo)** | `admin@krikbuzz.live` | `Admin@Krikbuzz2026` | Full access: Admin Dashboard, `/api/metrics`, manual ball simulation, simulator pause/resume, cycle reset, moderation audit logs |
+| **Fan** | *Sign up via UI or `POST /api/auth/signup`* | *Your chosen password (min 6 chars)* | Live feed, predictions, leaderboard, fan chat, Ask the Match AI (public signup always enforces `role: "fan"`) |
+
+> *Note: These are dedicated seeded demo credentials configured via `ADMIN_EMAIL` / `ADMIN_PASSWORD` (rotate after evaluation if desired).*
+
+> **Status (27 Dec 2026):** **LIVE & VERIFIED** across **Vercel + AWS EC2 (Nginx + Let's Encrypt HTTPS/WSS + PM2) + Supabase PostgreSQL 17.12**. Redis Pub/Sub (G1) is implemented & Docker Compose ready; live EC2 currently runs cleanly in `single-node` mode.
 
 ---
 
@@ -21,8 +36,9 @@ A mobile-first, real-time cricket match centre engineered for **sub-second WebSo
 11. [Redis Pub/Sub Architecture (Optional G1)](#redis-pubsub-architecture-optional-g1)
 12. [Zero-Cost AI Provider Chain](#zero-cost-ai-provider-chain)
 13. [Testing Commands & Verified Results](#testing-commands--verified-results)
-14. [Planned Production Deployment Architecture](#planned-production-deployment-architecture)
-15. [Troubleshooting & Known Limitations](#troubleshooting--known-limitations)
+14. [Live Production Deployment Architecture](#live-production-deployment-architecture)
+15. [AI Usage Log](#ai-usage-log)
+16. [Troubleshooting & Known Limitations](#troubleshooting--known-limitations)
 
 ---
 
@@ -338,37 +354,50 @@ npm run test:ai-judgment -- --real
 npm run test:load -- --url=http://127.0.0.1:3000 --clients=50 --duration=14 --reconnect-pct=20 --mode=churn
 ```
 
-### Latest Verified Local Results (26 Dec 2026)
+### Latest Verified Results (27 Dec 2026)
 
 | Suite / Benchmark | Environment | Result |
 | --- | --- | --- |
-| `npm run build` | Local | **PASS** — Frontend `1.57 kB` HTML / `48.88 kB` CSS / `360.64 kB` JS; Backend `0` errors |
+| Live E2E Production Verification | **PUBLIC** (Vercel + EC2 + Supabase PG) | **`22 / 22 PASS`** (HTML, PWA, CORS `204`, auth/RBAC, advancing `seq`, WSS replay `21.8 ms` RTT, predictions `201`/`409`, chat `422`/`201`, Ask Match, Push VAPID) |
+| **50-client Public WSS Churn Benchmark** ([load-test-report.md](./reports/load-test-report.md)) | **PUBLIC_REMOTE** (`wss://43.204.231.44.nip.io`) | **`50/50` connected**, **`10/10` reconnected**, **`0` gaps/dupes/errors**, connect `p50/p95/p99`: `209.58 / 221.15 / 229.65 ms`, Ping RTT: **`19.83 / 21.59 / 22.92 ms`**, fan-out spread: **`7.95 / 15.38 / 16.64 ms`** |
+| `npm run build` | Local | **PASS** — Frontend `1.57 kB` HTML / `48.88 kB` CSS / `361.03 kB` JS; Backend `0` errors |
 | `npm test` (M1–M7) | Local (SQLite) | **`20 / 20 PASS`** |
 | `npm run test:ws-production` | Local (SQLite) | **`3 / 3 PASS`** (Scenarios 1–10 + 3 staggered clients + >250-ball overflow) |
 | `circuit-breaker.test.ts` + `ai-optimization.test.ts` | Local (mocked) | **`10 / 10 PASS`** (zero real API calls) |
 | `npm run test:ai-judgment` | Local (simulated/deterministic) | **`16 / 16 PASS`** (`reports/ai-judgment-report.md`) |
-| Live E2E QA (`http://localhost:3000`) | Local + Supabase PG 17.12 | **`22 / 22 PASS`** |
-| 50-client WS churn benchmark (`reports/load-test-report.md`) | **LOCAL** (`127.0.0.1:3000`) | **`50/50` connected**, **`10/10` reconnected**, **`0` gaps/dupes/errors**, connect `p50/p95/p99`: `19.26 / 20.53 / 20.73 ms`, Ping RTT: `3.15 / 6.78 / 8.03 ms`, fan-out spread: `1.45 / 3.12 / 3.41 ms` |
 
 ---
 
-## Planned Production Deployment Architecture
+## Live Production Deployment Architecture
 
-> **Status: Planned — NOT YET DEPLOYED.** Do not confuse local test results with live production results.
+- **Frontend (LIVE):** **Vercel** (`https://krikbuzz-live-ph49.vercel.app`) — builds `dist/frontend` via `vercel.json`, SPA rewrite, sets `VITE_API_BASE_URL=https://43.204.231.44.nip.io` and `VITE_WS_URL=wss://43.204.231.44.nip.io/ws`. Vercel serves static assets only and does **not** proxy API/WS traffic.
+- **Backend (LIVE):** **AWS EC2** (`https://43.204.231.44.nip.io`, Ubuntu 24.04 LTS, Node.js 24, Express 4, `ws`, managed by **PM2** with `pm2 save`). The browser connects **directly** to EC2 over HTTPS/WSS with `CLIENT_ORIGIN=https://krikbuzz-live-ph49.vercel.app`.
+- **Reverse Proxy & SSL (LIVE):** **Nginx** (WebSocket `Upgrade` headers, `proxy_read_timeout 3600s`) + **Certbot / Let's Encrypt** (`HTTPS` + `WSS`).
+- **Database (LIVE):** **Supabase PostgreSQL 17.12** (Session Pooler `:5432`, `~122 ms` ping, `33,500+` monotonic deliveries persisted).
+- **AI Chain (LIVE):** `aiProvider: "gemini"`, `aiChain: ["gemini", "groq"]`, with automatic failover to the deterministic grounded engine on `429`/timeout/quota exhaustion.
+- **Redis 7 (Optional G1):** Code + 2-node `docker-compose.yml` + `infra/nginx.conf` ready; currently runs cleanly in `single-node` mode on EC2.
+- **Alternative single-container blueprints:** [`Dockerfile`](./Dockerfile) and [`render.yaml`](./render.yaml) are also included.
 
-- **Frontend:** **Vercel** (`vercel.json` builds `dist/frontend`, SPA rewrite, sets `VITE_API_BASE_URL=https://api.example.com` and `VITE_WS_URL=wss://api.example.com/ws`; Vercel serves static assets only and does **not** proxy API/WS traffic).
-- **Backend:** **AWS EC2** (Ubuntu 24.04 LTS, Node.js 24, Express 4, `ws`, managed by **PM2**). The browser connects **directly** to EC2 over HTTPS/WSS with `CLIENT_ORIGIN=https://your-app.vercel.app`.
-- **Reverse Proxy & SSL:** **Nginx** (WebSocket `Upgrade` headers, `proxy_read_timeout 3600s`) + **Certbot / Let's Encrypt** (`HTTPS` + `WSS`, required to prevent mixed-content blocks from Vercel HTTPS).
-- **Database:** Existing **Supabase PostgreSQL 17.12** (Session Pooler `:5432`).
-- **Redis 7 (Optional G1):** Local `redis-server` on EC2 or managed free-tier Redis via `REDIS_URL`.
-- **Alternative single-container blueprints:** [`Dockerfile`](./Dockerfile) and [`render.yaml`](./render.yaml) are also included (note: if using `render.yaml`, add `GROQ_API_KEY`, `AI_FALLBACK_PROVIDER=groq`, `GEMINI_MODEL=gemini-3.8-flash`, and `GROQ_MODEL=openai/gpt-oss-20b` in the host dashboard).
+---
+
+## AI Usage Log
+
+Built solo with AI-assisted pair programming (**Antigravity / Gemini coding assistant**) and verified line-by-line:
+- **Used AI for:** Scaffolding boilerplate components, refactoring UI layout, generating initial unit/load test templates, drafting documentation, and reviewing edge-case fixes.
+- **Manually reviewed, tested & debugged:**
+  - Verified strike rotation on plain no-balls, single wides, and byes.
+  - Replaced coarse clock delta with `performance.now()` RTT/spread measurements in `loadTest.ts`.
+  - Fixed `openai/gpt-oss-20b` reasoning-token truncation (`reasoning_effort: "low"`, `max_tokens >= 256`).
+  - Added single-flight `HALF_OPEN` recovery lock (`probeInFlight`) + rolling RPM/RPD budgets in `provider.ts`.
+  - Added non-JSON API response guard in `api.ts` after diagnosing a Vercel SPA white screen when `VITE_API_BASE_URL` was unset.
+  - Hardened `CANNOT_ANSWER.` handling in `ask.ts` and ran all local + live production EC2/Vercel verification suites.
 
 ---
 
 ## Troubleshooting & Known Limitations
 
-- **Gemini / Groq `HTTP 429` free-tier limits:** Both providers enforce account-specific free-tier quotas. During live checks, Gemini returned `429`/`503` and Groq previously succeeded at `233–540 ms` before later hitting `429`. Circuit breakers automatically protect both providers and fall back to the deterministic engine with zero downtime.
+- **Gemini / Groq `HTTP 429` free-tier limits:** Both providers enforce account-specific free-tier quotas. Circuit breakers automatically protect both providers, fail over across `Gemini → Groq → Deterministic`, and auto-recover after cooldown with zero downtime.
 - **In-memory state:** Rate limiters, Ask Match cache, rolling RPM/RPD budgets, circuit breakers, and `probeInFlight` locks are per Node process. Multi-replica deployments should coordinate these via Redis.
-- **Mixed content (Browser on Vercel HTTPS calling EC2):** Vercel does **not** proxy API/WS traffic; the browser connects directly to EC2 via `VITE_API_BASE_URL` / `VITE_WS_URL`. Browsers block plain `http://` and `ws://` requests from `https://*.vercel.app`, so EC2 must terminate TLS via Nginx + Certbot (`https://` + `wss://`).
-- **Still pending verification (after deployment):** Public HTTPS `/api/health`, login/RBAC, remote 50-client WSS load test, HTTPS device Web Push delivery, 2-container Redis Compose runtime test (G1), and real mobile device viewport screenshots (`320px`–`390px`).
-- **Credential rotation:** Rotate any API keys or database passwords before public submission and configure fresh values only on Vercel/EC2.
+- **Mixed content (Browser on Vercel HTTPS calling EC2):** Vercel does **not** proxy API/WS traffic; the browser connects directly to EC2 via `VITE_API_BASE_URL` / `VITE_WS_URL`. Browsers block plain `http://` and `ws://` requests from `https://*.vercel.app`, so EC2 terminates TLS via Nginx + Certbot (`https://` + `wss://`).
+- **Not yet externally tested:** 2-container Redis multi-node runtime (`G1`, live EC2 runs `single-node`), browser-device Push notification delivery click test, and physical mobile device screenshots (`320px`–`390px`).
+- **Credential rotation:** Rotate any API keys or database passwords after the evaluation window and update EC2 `.env` (`pm2 restart krikbuzz-backend --update-env`).
